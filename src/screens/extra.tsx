@@ -85,13 +85,13 @@ function dateOf(value?: Date | string | null): string {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function SectionBar({ filled, total, thin }: { filled: number; total: number; thin?: boolean }) {
+/** 카드 한 줄 끝에 붙이는 작은 채움 표시 — 막대를 따로 한 줄로 두면 카드가 위아래로 커 보였다 */
+function MiniProgress({ filled, total }: { filled: number; total: number }) {
   const { palette } = useTheme();
-  const h = thin ? 4 : 6;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <View style={{ flex: 1, height: h, borderRadius: h / 2, backgroundColor: palette.surfaceVariant, overflow: 'hidden' }}>
-        <View style={{ width: `${(filled / total) * 100}%`, height: h, borderRadius: h / 2, backgroundColor: palette.success }} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={`섹션 ${total}개 중 ${filled}개 작성`}>
+      <View style={{ width: 52, height: 4, borderRadius: 2, backgroundColor: palette.surfaceVariant, overflow: 'hidden' }}>
+        <View style={{ width: `${(filled / total) * 100}%`, height: 4, borderRadius: 2, backgroundColor: palette.success }} />
       </View>
       <T variant="caption" tone="secondary">
         <T variant="caption" style={{ fontWeight: '700' }}>{filled}</T>/{total}
@@ -119,10 +119,10 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
         accessibilityRole="button"
         accessibilityLabel={`${resume.title} 열기`}
         onPress={() => openResume(resume.id)}
-        style={({ pressed }) => ({ paddingHorizontal: 20, paddingVertical: 18, gap: 14, opacity: pressed ? 0.85 : 1 })}
+        style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 14, gap: 8, opacity: pressed ? 0.85 : 1 })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-          <View style={{ flex: 1, gap: 6 }}>
+          <View style={{ flex: 1, gap: 2 }}>
             {isBase ? (
               <T variant="label" tone="primary">기본 이력서</T>
             ) : null}
@@ -130,8 +130,10 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
           </View>
           <Badge label={ResumeStatusLabels[resume.status] ?? '작성 중'} tone={STATUS_TONE[resume.status] ?? 'warning'} />
         </View>
-        <SectionBar filled={filledCount(resume)} total={total} />
-        <T variant="caption" tone="secondary">{meta}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <T variant="caption" tone="secondary" style={{ flex: 1 }} numberOfLines={1}>{meta}</T>
+          <MiniProgress filled={filledCount(resume)} total={total} />
+        </View>
       </Pressable>
       {tailored.length > 0 ? (
         <View style={{ borderTopWidth: 1, borderTopColor: palette.divider }}>
@@ -140,8 +142,8 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
             accessibilityLabel={`맞춤 이력서 ${tailored.length}개 ${open ? '접기' : '펼치기'}`}
             onPress={() => setOpen((prev) => !prev)}
             style={({ pressed }) => ({
-              minHeight: 52,
-              paddingHorizontal: 20,
+              minHeight: 44,
+              paddingHorizontal: 18,
               flexDirection: 'row',
               alignItems: 'center',
               gap: 6,
@@ -153,7 +155,7 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
             <MaterialIcons name={open ? 'expand-less' : 'expand-more'} size={22} color={palette.textSecondary} />
           </Pressable>
           {open ? (
-            <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 10 }}>
+            <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 8 }}>
               {tailored.map((child) => (
                 <Pressable
                   key={child.id}
@@ -161,9 +163,8 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
                   accessibilityLabel={`${child.title} 열기`}
                   onPress={() => openResume(child.id)}
                   style={({ pressed }) => ({
-                    paddingHorizontal: 16,
-                    paddingVertical: 14,
-                    gap: 10,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
                     borderRadius: 12,
                     backgroundColor: palette.surfaceVariant,
                     opacity: pressed ? 0.85 : 1,
@@ -171,9 +172,9 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <T variant="body" style={{ flex: 1, fontWeight: '600' }} numberOfLines={1}>{child.title}</T>
+                    <MiniProgress filled={filledCount(child)} total={total} />
                     <Badge label={ResumeStatusLabels[child.status] ?? '작성 중'} tone={STATUS_TONE[child.status] ?? 'warning'} />
                   </View>
-                  <SectionBar filled={filledCount(child)} total={total} thin />
                 </Pressable>
               ))}
             </View>
@@ -277,18 +278,18 @@ function ReviewerResumeList() {
           const filled = ResumeSectionKeys.filter((key) => done[key]).length;
           const approved = resume.status === 'approved';
           return (
-            <Card key={resume.id} onPress={() => router.push(`${base}/${encodeURIComponent(resume.id)}` as never)} style={{ gap: 8 }}>
+            <Card key={resume.id} onPress={() => router.push(`${base}/${encodeURIComponent(resume.id)}` as never)} style={{ gap: 6, paddingVertical: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <T variant="label" tone="secondary" style={{ flex: 1 }} numberOfLines={1}>{resume.userDisplayName ?? resume.userId}</T>
                 <Badge label={ResumeStatusLabels[resume.status] ?? ''} tone={approved ? 'success' : 'info'} />
               </View>
               <T variant="subtitle" numberOfLines={2}>{resume.title}</T>
-              <SectionBar filled={filled} total={ResumeSectionKeys.length} thin />
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <T variant="caption" tone="secondary" style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <T variant="caption" tone="secondary" style={{ flex: 1 }} numberOfLines={1}>
                   {resume.updatedAt ? `수정 ${new Date(resume.updatedAt).toLocaleDateString('ko-KR')}` : '수정일 없음'} ·{' '}
                   {resume.feedbackCount ? `피드백 ${resume.feedbackCount}건` : '아직 남긴 피드백 없음'}
                 </T>
+                <MiniProgress filled={filled} total={ResumeSectionKeys.length} />
                 <MaterialIcons name="chevron-right" size={20} color={palette.textHint} />
               </View>
             </Card>

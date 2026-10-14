@@ -35,6 +35,7 @@ import type {
 } from '@web/domain/types';
 
 import { useSession } from '../auth/session';
+import { MileageCard } from '../ui/MileageCard';
 import { AlertBell } from './extra';
 import { useIssues, submitAttendanceRequest, cancelAttendanceRequest } from '../data/attendance';
 import { useFormResponses, useFormTasks, markFormResponded, submitFormResponse } from '../data/forms';
@@ -593,7 +594,7 @@ export function SeatingPage() {
   const mySeat = room?.cells.find((cell) => cell.seatId === mySeatId);
 
   return (
-    <Screen title="자리 배치" onRefresh={refreshBootstrap}>
+    <Screen fullWidth title="자리 배치" onRefresh={refreshBootstrap}>
       <T tone="secondary">{where === '' ? '확정된 강의실 자리를 확인하세요.' : `${where} · 내 자리는 파랗게 표시됩니다.`}</T>
       {room === undefined ? (
         <Card><EmptyState icon="event-seat" text="좌석 배치가 아직 준비되지 않았습니다." /></Card>
@@ -1079,18 +1080,18 @@ function formatLessonDate(key: string): string {
 export function MileagePage() {
   const { user } = useSession();
   const { palette } = useTheme();
+  const { width } = useWindowDimensions();
   const tx = useTransactions(user?.uid);
   const earned = tx.filter((row) => row.amount > 0).reduce((sum, row) => sum + row.amount, 0);
   const spent = tx.filter((row) => row.amount < 0).reduce((sum, row) => sum - row.amount, 0);
   return (
     <Screen title="마일리지" back={false} onRefresh={refreshBootstrap}>
-      <TopCard
-        primary
-        leading={<IconCircle name="savings" primary />}
-        eyebrow="보유 마일리지"
-        title={`${(user?.mileageBalance ?? 0).toLocaleString('ko-KR')} P`}
-        sub={`적립 +${earned.toLocaleString('ko-KR')} · 사용 -${spent.toLocaleString('ko-KR')}`}
-      />
+      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 4 }}>
+        <MileageCard balance={user?.mileageBalance ?? 0} holderName={user?.displayName} width={Math.min(width - 32, 420)} />
+        <T variant="caption" tone="secondary">
+          적립 +{earned.toLocaleString('ko-KR')} · 사용 -{spent.toLocaleString('ko-KR')}
+        </T>
+      </View>
 
       <Card style={{ paddingVertical: 14 }}>
         <View style={{ flexDirection: 'row' }}>

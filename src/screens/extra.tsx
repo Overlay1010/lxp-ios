@@ -7,14 +7,16 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { formatPostingText, type PostingBlock } from '@web/features/jobs/postingText';
 import { COMMON_QUESTIONS } from '@web/features/jobApply/companyQuestions';
-import { ResumeStatusLabels } from '@web/domain/constants';
+import { ResumeSectionKeys, ResumeStatusLabels, computeSections } from '@web/domain/constants';
+import { groupResumes, isApplyCopy, isTailored, withoutPromotedWorkCopies } from '@web/features/resume/resumeGroups';
 import type { Resume, ResumeContent } from '@web/domain/types';
 
 import { useSession } from '../auth/session';
+import { refreshBootstrap } from '../data/query';
 import { featuredPostings, fetchApplyLink, fetchPosting, type Posting } from '../data/jobs';
 import { updateResume, useFeedbacks, useResumes, createResume, setBaseResume, deleteResume } from '../data/resumes';
 import { useAlerts, dismissAlertToday, markAlertRead } from '../data/notices';
-import { Btn, Card, Chip, Field, Muted, Row, Screen, T, goBack, todayKey } from '../ui/kit';
+import { Badge, Btn, Card, Chip, EmptyState, Field, Muted, Row, Screen, T, goBack, todayKey } from '../ui/kit';
 import { ChipRow, confirmAction } from '../ui/form';
 import { useTheme } from '../theme/Theme';
 import { elevation } from '../theme/tokens';
@@ -46,18 +48,156 @@ function emptyContent(name: string): ResumeContent {
   };
 }
 
-export function ResumeListPage({ canApprove = false }: { canApprove?: boolean }) {
+const STATUS_TONE: Record<string, 'warning' | 'info' | 'success'> = { draft: 'warning', feedbackRequested: 'info', approved: 'success' };
+
+/** 웹 이력서 관리의 「채운 섹션」 — 내용 모양이 조금 달라도 빈 값으로 채워 센다 */
+function filledCount(resume: Resume): number {
+  const c = (resume.content ?? {}) as Partial<ResumeContent>;
+  const base = emptyContent('');
+  const list = <K extends keyof ResumeContent>(key: K) => (Array.isArray(c[key]) ? c[key] : base[key]) as ResumeContent[K];
+  try {
+    const done = computeSections({
+      ...base,
+      basicInfo: { ...base.basicInfo, ...(c.basicInfo ?? {}) },
+      coreCompetencies: { ...base.coreCompetencies, ...(c.coreCompetencies ?? {}) },
+      experience: list('experience'),
+      education: list('education'),
+      techStack: list('techStack'),
+      certifications: list('certifications'),
+      awards: list('awards'),
+      trainingExperience: list('trainingExperience'),
+      otherActivities: list('otherActivities'),
+      projects: list('projects'),
+      selfIntroduction: { ...base.selfIntroduction, ...(c.selfIntroduction ?? {}) },
+    });
+    return ResumeSectionKeys.filter((key) => done[key] === true).length;
+  } catch {
+    return 0;
+  }
+}
+
+function dateOf(value?: Date | string | null): string {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function ResumeCard({
+  resume,
+  isBase,
+  tailored,
+  small,
+}: {
+  resume: Resume;
+  isBase?: boolean;
+  tailored?: Resume[];
+  small?: boolean;
+}) {
+  const { palette } = useTheme();
+  const [open, setOpen] = useState(false);
+  const filled = filledCount(resume);
+  const total = ResumeSectionKeys.length;
+  const kids = tailored ?? [];
+  const feedback = resume.feedbackCount > 0 ? `피드백 ${resume.feedbackCount}` : '피드백 없음';
+  return (
+    <View style={{ gap: 8 }}>
+      <Card
+        onPress={() => router.push(`/(student)/resume/${encodeURIComponent(resume.id)}` as never)}
+        style={[
+          { gap: small ? 8 : 10, padding: small ? 12 : undefined },
+          isBase ? { borderColor: palette.primary, borderWidth: 1.5 } : null,
+        ]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {isBase ? <Badge label="기본" tone="primary" /> : null}
+          <T variant={small ? 'body' : 'subtitle'} style={{ flex: 1, fontWeight: '600' }} numberOfLines={2}>
+            {resume.title}
+          </T>
+          <Badge label={ResumeStatusLabels[resume.status] ?? '작성 중'} tone={STATUS_TONE[resume.status] ?? 'warning'} />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: palette.surfaceVariant, overflow: 'hidden' }}>
+            <View style={{ width: `${(filled / total) * 100}%`, height: 6, borderRadius: 3, backgroundColor: palette.success }} />
+          </View>
+          <T variant="caption" style={{ fontWeight: '700' }}>
+            {filled}
+            <T variant="caption" tone="hint"> /{total}</T>
+          </T>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <T variant="caption" tone="secondary" style={{ flex: 1 }}>
+            {feedback}
+            {dateOf(resume.updatedAt) ? ` · ${dateOf(resume.updatedAt)}` : ''}
+          </T>
+          {kids.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`맞춤 이력서 ${kids.length}개 ${open ? '접기' : '펼치기'}`}
+              onPress={() => setOpen((prev) => !prev)}
+              hitSlop={8}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: `${palette.success}22` }}
+            >
+              <T variant="caption" tone="success" style={{ fontWeight: '700' }}>맞춤 {kids.length}</T>
+              <MaterialIcons name={open ? 'expand-less' : 'expand-more'} size={18} color={palette.success} />
+            </Pressable>
+          ) : null}
+        </View>
+      </Card>
+      {open && kids.length > 0 ? (
+        <View style={{ marginLeft: 16, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: palette.border, gap: 8 }}>
+          {kids.map((child) => (
+            <ResumeCard key={child.id} resume={child} small />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** 학생 이력서 목록 — 바탕 이력서만 카드로, 그걸로 만든 맞춤 이력서는 「맞춤 N」을 누르면 밑에 작은 카드로 */
+function MyResumeList() {
   const { user } = useSession();
-  const resumes = useResumes().filter((resume) => (canApprove ? true : resume.userId === user?.uid));
+  const { width } = useWindowDimensions();
+  const all = useResumes().filter((resume) => resume.userId === user?.uid);
+  const resumes = withoutPromotedWorkCopies(all.filter((resume) => !isApplyCopy(resume)));
+  const base = resumes.find((resume) => resume.isBaseResume) ?? resumes.find((resume) => !isTailored(resume)) ?? resumes[0];
+  const grouped = groupResumes(resumes, base);
+  const wide = width >= 700;
+  const cards = [
+    ...(base ? [{ resume: base, children: grouped.baseTailored, isBase: true }] : []),
+    ...grouped.rows.map((row) => ({ ...row, isBase: false })),
+  ];
+  return (
+    <Screen title="이력서" onRefresh={refreshBootstrap}>
+      <Btn label="새 이력서" icon="add" onPress={() => router.push('/(student)/resume/new' as never)} />
+      {cards.length === 0 ? <Card><EmptyState icon="description" text="작성한 이력서가 없습니다." /></Card> : null}
+      <View style={wide ? { flexDirection: 'row', flexWrap: 'wrap', gap: 12 } : { gap: 12 }}>
+        {cards.map((row) => (
+          <View key={row.resume.id} style={wide ? { flexBasis: '48%', flexGrow: 1 } : undefined}>
+            <ResumeCard resume={row.resume} isBase={row.isBase} tailored={row.children} />
+          </View>
+        ))}
+      </View>
+    </Screen>
+  );
+}
+
+export function ResumeListPage({ canApprove = false }: { canApprove?: boolean }) {
+  if (!canApprove) return <MyResumeList />;
+  return <ReviewerResumeList />;
+}
+
+function ReviewerResumeList() {
+  const resumes = useResumes();
   return (
     <Screen title="이력서">
-      {!canApprove ? <Btn label="새 이력서" onPress={() => router.push('/(student)/resume/new' as never)} /> : null}
       {resumes.map((resume) => (
         <Row
           key={resume.id}
           title={resume.title}
           subtitle={`${resume.userDisplayName ?? ''} · ${ResumeStatusLabels[resume.status] ?? '작성 중'}`}
-          onPress={() => router.push(`${canApprove ? '/(admin)/resume' : '/(student)/resume'}/${encodeURIComponent(resume.id)}` as never)}
+          onPress={() => router.push(`/(admin)/resume/${encodeURIComponent(resume.id)}` as never)}
         />
       ))}
     </Screen>

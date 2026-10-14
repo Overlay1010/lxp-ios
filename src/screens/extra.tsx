@@ -1,10 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { router } from 'expo-router';
-import { Children, useEffect, useState, type ReactNode } from 'react';
+import { router, useNavigation } from 'expo-router';
+import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { formatPostingText, type PostingBlock } from '@web/features/jobs/postingText';
 import { COMMON_QUESTIONS } from '@web/features/jobApply/companyQuestions';
 import { ResumeSectionKeys, ResumeStatusLabels, computeSections } from '@web/domain/constants';
@@ -310,6 +310,16 @@ export function ResumeEditPage({ id }: { id: string }) {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // 마지막으로 저장(또는 불러온) 내용 — 이것과 다르면 「저장 안 된 변경」이다
+  const snap = (t: string, c: ResumeContent) => JSON.stringify([t, c]);
+  const savedSnap = useRef<string | null>(null);
+  // 처음 연 상태를 기준으로 삼는다 — 아무것도 안 고친 새 이력서는 「저장 안 됨」이 아니다
+  if (savedSnap.current === null) savedSnap.current = snap(title, draft);
+  // 새 이력서는 처음 저장할 때 만들어지고, 그 뒤로는 그 id 를 고친다
+  const [createdId, setCreatedId] = useState('');
+  const targetId = existing?.id ?? createdId;
+  const dirty = snap(title, draft) !== savedSnap.current;
+
   // 처음 열 때 아직 목록이 안 와 있었으면, 도착한 내용으로 채운다
   const [loadedId, setLoadedId] = useState(existing?.id ?? '');
   useEffect(() => {
@@ -317,6 +327,7 @@ export function ResumeEditPage({ id }: { id: string }) {
       setLoadedId(existing.id);
       setTitle(existing.title);
       setDraft(existing.content);
+      savedSnap.current = snap(existing.title, existing.content);
     }
   }, [existing, loadedId]);
 
@@ -355,30 +366,79 @@ export function ResumeEditPage({ id }: { id: string }) {
     setMessage(parts.length > 0 ? `마이페이지에서 ${parts.join(' · ')}를 채웠어요. 저장을 눌러 주세요.` : '채울 마이페이지 정보가 없어요.');
   };
 
-  const save = () => {
-    if (!user || saving) return;
+  const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+
+  /** 지금 내용을 저장한다. auto 면 조용히(자동 저장), 실패해도 다음에 다시 시도한다 */
+  const persist = async (auto = false): Promise<boolean> => {
+    if (!user) return false;
+    const current = snap(title, draft);
+    if (current === savedSnap.current) return true;
     setSaving(true);
-    setMessage('');
-    const job = existing
-      ? updateResume(existing.id, { title, content: draft })
-      : createResume(
+    if (!auto) setMessage('');
+    try {
+      if (targetId) {
+        await updateResume(targetId, { title, content: draft });
+      } else {
+        const newId = await createResume(
           { title, content: draft, userId: user.uid, userDisplayName: user.displayName, status: 'draft', sections: {}, isBaseResume: false, feedbackCount: 0, lastSeenFeedbackCount: 0, readFeedbackIds: [], revisionCount: 0 } as Omit<Resume, 'id' | 'updatedAt'>,
           user.cohortId,
-        ).then(() => undefined);
-    void job
-      .then(() => setMessage(`저장했습니다 · ${new Date().toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}`))
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : '저장하지 못했습니다.'))
-      .finally(() => setSaving(false));
+        );
+        setCreatedId(newId);
+      }
+      savedSnap.current = current;
+      setMessage(auto ? `자동 저장됨 · ${clock()}` : `저장했습니다 · ${clock()}`);
+      return true;
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '저장하지 못했습니다.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
+  const save = () => {
+    if (!saving) void persist(false);
+  };
+
+  // 자동 저장 — 이미 만들어진 이력서는 입력을 멈추고 2.5초 뒤 저장한다(새 이력서는 처음 한 번은 직접 저장)
+  useEffect(() => {
+    if (!dirty || !targetId || saving) return;
+    const timer = setTimeout(() => void persist(true), 2500);
+    return () => clearTimeout(timer);
+  }, [title, draft, targetId, saving]);
+
+  // 저장 안 된 내용이 있는데 뒤로 가면 묻는다
+  const navigation = useNavigation();
+  const leaveGuard = useRef({ dirty, persist });
+  leaveGuard.current = { dirty, persist };
+  useEffect(() => {
+    return navigation.addListener('beforeRemove', (event) => {
+      if (!leaveGuard.current.dirty) return;
+      event.preventDefault();
+      Alert.alert('저장하지 않은 내용이 있어요', '이대로 나가면 고친 내용이 사라져요.', [
+        { text: '계속 쓰기', style: 'cancel' },
+        { text: '저장하지 않고 나가기', style: 'destructive', onPress: () => navigation.dispatch(event.data.action) },
+        {
+          text: '저장하고 나가기',
+          onPress: () => {
+            void leaveGuard.current.persist(false).then((ok) => {
+              if (ok) navigation.dispatch(event.data.action);
+            });
+          },
+        },
+      ]);
+    });
+  }, [navigation]);
 
   return (
     <Screen
       title="이력서 편집"
       footer={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 18 }}>
-          <T variant="caption" tone="secondary" style={{ flex: 1 }} numberOfLines={2}>{message || (existing ? ResumeStatusLabels[existing.status] ?? '작성 중' : '아직 저장하지 않았어요')}</T>
+          <T variant="caption" tone={dirty && !saving ? 'warning' : 'secondary'} style={{ flex: 1 }} numberOfLines={2}>
+            {saving ? '저장 중…' : dirty ? (targetId ? '고친 내용이 있어요 · 곧 자동 저장돼요' : '아직 저장하지 않았어요') : message || (existing ? ResumeStatusLabels[existing.status] ?? '작성 중' : '아직 저장하지 않았어요')}
+          </T>
           <View style={{ minWidth: 120 }}>
-            <Btn label={saving ? '저장 중…' : '저장'} icon="save" disabled={saving} onPress={save} />
+            <Btn label={saving ? '저장 중…' : '저장'} icon="save" disabled={saving || !dirty} onPress={save} />
           </View>
         </View>
       }
@@ -497,7 +557,10 @@ export function ResumeEditPage({ id }: { id: string }) {
           <Btn label="기본 이력서로 지정" tone="ghost" onPress={() => void setBaseResume(existing.id, mine)} />
           <Btn label="PDF로 공유" tone="ghost" onPress={() => void printResume({ ...existing, title, content: draft })} />
           <Btn label="이력서 삭제" tone="danger" onPress={() => confirmAction('이력서 삭제', `'${existing.title}' 이력서를 삭제할까요?`, () => {
-            void deleteResume(existing.id).then(goBack).catch((error: unknown) => setMessage(error instanceof Error ? error.message : '삭제에 실패했습니다.'));
+            void deleteResume(existing.id).then(() => {
+              leaveGuard.current.dirty = false; // 지운 이력서는 저장할 것도 없다
+              goBack();
+            }).catch((error: unknown) => setMessage(error instanceof Error ? error.message : '삭제에 실패했습니다.'));
           })} />
         </View>
       ) : null}

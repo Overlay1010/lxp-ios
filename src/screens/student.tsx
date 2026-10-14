@@ -999,19 +999,6 @@ export function StudyPage() {
         <StatTile icon="menu-book" label="공부 노트" value={`${notes.length}개`} tone="primary" onPress={() => go('/(student)/notes')} />
         <StatTile icon="replay" label="오답 · 복습" value="다시 풀기" tone="error" onPress={() => go('/(student)/wrong')} />
       </View>
-      <Card onPress={() => go('/(student)/desktop/playground')}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surfaceVariant }}>
-            <MaterialIcons name="terminal" size={22} color={palette.textSecondary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <T variant="subtitle">코드 연습장</T>
-            <T variant="caption" tone="secondary">편집기가 필요해 PC 웹에서 열립니다</T>
-          </View>
-          <MaterialIcons name="open-in-new" size={20} color={palette.textHint} />
-        </View>
-      </Card>
-
       <SectionHeader title="최근 수업" />
       {days.length === 0 ? (
         <Card><EmptyState icon="event-note" text="아직 수업 기록이 없습니다" /></Card>

@@ -499,7 +499,6 @@ export function RoomsPage() {
           </Card>
         );
       })}
-      <Btn label="PC 웹에서 편집하기" icon="computer" tone="ghost" onPress={() => router.push('/(admin)/desktop/seating' as never)} />
     </Screen>
   );
 }

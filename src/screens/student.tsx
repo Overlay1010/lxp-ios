@@ -1,6 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import {
@@ -36,6 +36,8 @@ import type {
 
 import { useSession } from '../auth/session';
 import { MileageCard, MileageTile } from '../ui/MileageCard';
+import { RobotHead } from '../ui/RobotHead';
+import { quickTopics } from '@web/features/chatbot/chatbotAnswers';
 import { AlertBell } from './extra';
 import { useIssues, submitAttendanceRequest, cancelAttendanceRequest } from '../data/attendance';
 import { useFormResponses, useFormTasks, markFormResponded, submitFormResponse } from '../data/forms';
@@ -62,7 +64,6 @@ import {
   Chip,
   Composer,
   EmptyState,
-  Fab,
   Field,
   ListGroup,
   ListItem,
@@ -195,7 +196,7 @@ export function DashboardPage() {
       loading={boot.isLoading}
       error={boot.isError && !db ? '대시보드를 불러오지 못했습니다.' : null}
       onRefresh={refreshBootstrap}
-      footer={<Fab icon="smart-toy" label="챗봇" onPress={() => go('/(student)/chat')} />}
+      footer={<ChatbotLauncher />}
     >
       <TopCard
         leading={<Avatar name={user?.displayName} />}
@@ -1483,15 +1484,256 @@ function ChatScreen({
   );
 }
 
+/**
+ * 학생 챗봇 — 웹 `features/chatbot/ChatbotHost.tsx` 와 같은 흐름.
+ * 처음엔 「자주 묻는 질문」 칩(웹과 같은 목록)을 보여 주고, 칩을 누르면 준비된 답을 흘려 보낸 뒤
+ * 그 주제의 이어 묻기 칩을 띄운다. 이어 묻기와 직접 쓴 질문은 서버 챗봇(스트림)으로 묻는다.
+ */
+type BotMessage = { id: string; role: 'user' | 'bot'; text: string; streaming?: boolean; feedback?: 'up' | 'down' };
+let chatbotMemory: { messages: BotMessage[]; topic: string | null } = { messages: [], topic: null };
+
 export function ChatPage() {
+  const { palette } = useTheme();
+  const [messages, setMessagesState] = useState<BotMessage[]>(chatbotMemory.messages);
+  const [topic, setTopicState] = useState<string | null>(chatbotMemory.topic);
+  const [draft, setDraft] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      timers.current.forEach((timer) => clearTimeout(timer));
+    };
+  }, []);
+
+  const setMessages = (next: (prev: BotMessage[]) => BotMessage[]) =>
+    setMessagesState((prev) => {
+      const value = next(prev);
+      chatbotMemory = { ...chatbotMemory, messages: value };
+      return value;
+    });
+  const setTopic = (value: string | null) => {
+    chatbotMemory = { ...chatbotMemory, topic: value };
+    setTopicState(value);
+  };
+
+  /** 준비된 답을 몇 글자씩 흘려보낸다 — 웹과 같은 속도(0.7초 뒤, 22ms 마다 6글자) */
+  const stream = (text: string) => {
+    const id = `bot-${Date.now()}`;
+    setThinking(true);
+    setBusy(true);
+    timers.current.push(
+      setTimeout(() => {
+        if (!alive.current) return;
+        setThinking(false);
+        setMessages((m) => [...m, { id, role: 'bot', text: '', streaming: true }]);
+        let cursor = 0;
+        const tick = () => {
+          if (!alive.current) return;
+          cursor = Math.min(text.length, cursor + 6);
+          const slice = text.slice(0, cursor);
+          setMessages((m) => m.map((msg) => (msg.id === id ? { ...msg, text: slice } : msg)));
+          if (cursor < text.length) timers.current.push(setTimeout(tick, 22));
+          else {
+            setMessages((m) => m.map((msg) => (msg.id === id ? { ...msg, streaming: false } : msg)));
+            setBusy(false);
+          }
+        };
+        tick();
+      }, 700),
+    );
+  };
+
+  const ask = (question: string) => {
+    if (busy) return;
+    setMessages((m) => [...m, { id: `user-${Date.now()}`, role: 'user', text: question }]);
+    setThinking(true);
+    setBusy(true);
+    const id = `bot-${Date.now()}`;
+    let received = '';
+    const put = (text: string, streaming: boolean) => {
+      if (!alive.current) return;
+      setMessages((items) =>
+        items.some((item) => item.id === id)
+          ? items.map((item) => (item.id === id ? { ...item, text, streaming } : item))
+          : [...items, { id, role: 'bot', text, streaming }],
+      );
+    };
+    void streamChatbot(question, (partial) => {
+      received = partial;
+      setThinking(false);
+      put(partial, true);
+    })
+      .then((answer) => put(answer, false))
+      .catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : '학습 도우미에 잠시 연결하지 못했습니다. 잠시 후 다시 시도하세요.';
+        put(received ? `${received}\n\n${reason}` : reason, false);
+      })
+      .finally(() => {
+        if (!alive.current) return;
+        setThinking(false);
+        setBusy(false);
+      });
+  };
+
+  const openTopic = (title: string) => {
+    const found = quickTopics.find((item) => item.title === title);
+    if (!found || busy) return;
+    setTopic(title);
+    setMessages((m) => [...m, { id: `user-${Date.now()}`, role: 'user', text: title }]);
+    stream(found.answer);
+  };
+
+  const reset = () => {
+    timers.current.forEach((timer) => clearTimeout(timer));
+    timers.current = [];
+    chatbotMemory = { messages: [], topic: null };
+    setMessagesState([]);
+    setTopicState(null);
+    setThinking(false);
+    setBusy(false);
+  };
+
+  const followUps = quickTopics.find((item) => item.title === topic)?.followUps ?? [];
+
   return (
-    <ChatScreen
+    <Screen
       title="학습 도우미"
-      botName="학습 도우미"
-      intro="안녕하세요! 수업 내용이나 LMS 사용법에 대해 무엇이든 물어보세요."
-      suggestions={['오늘 수업 요약해줘', '출결 신청은 어떻게 해?', '마일리지는 어디에 써?']}
-      ask={streamChatbot}
-    />
+      stickToBottom
+      right={
+        messages.length > 0 && !busy ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="새 대화" hitSlop={8} onPress={reset}>
+            <MaterialIcons name="refresh" size={22} color={palette.textSecondary} />
+          </Pressable>
+        ) : null
+      }
+      footer={
+        <Composer
+          value={draft}
+          onChangeText={setDraft}
+          onSend={() => {
+            const question = draft.trim();
+            if (!question || busy) return;
+            setDraft('');
+            ask(question);
+          }}
+          busy={busy}
+        />
+      }
+    >
+      {/* 웹 챗봇 패널 머리 — 로봇 · 이름 · 안내 */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 4 }}>
+        <RobotHead size={44} />
+        <View style={{ flex: 1 }}>
+          <T variant="subtitle">학습 도우미</T>
+          <T variant="caption" tone="secondary">LMS 정책·출결·프로젝트를 물어보세요</T>
+        </View>
+      </View>
+
+      {messages.length === 0 ? (
+        <View style={{ gap: 10 }}>
+          <T tone="secondary">자주 묻는 질문을 골라 보세요.</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {quickTopics.map((item) => (
+              <Chip key={item.title} label={item.title} onPress={() => openTopic(item.title)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {messages.map((message) => (
+        <BotBubble
+          key={message.id}
+          message={message}
+          onVote={(feedback) => setMessages((m) => m.map((x) => (x.id === message.id ? { ...x, feedback } : x)))}
+        />
+      ))}
+
+      {thinking ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <RobotHead size={36} />
+          <T variant="caption" tone="hint">답변을 생성하고 있어요…</T>
+        </View>
+      ) : null}
+
+      {followUps.length > 0 && !thinking && !busy ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginLeft: 44 }}>
+          {followUps.map((item) => (
+            <Chip key={item.question} label={item.question} onPress={() => ask(item.question)} />
+          ))}
+        </View>
+      ) : null}
+    </Screen>
+  );
+}
+
+function BotBubble({ message, onVote }: { message: BotMessage; onVote: (feedback: 'up' | 'down') => void }) {
+  const { palette } = useTheme();
+  const mine = message.role === 'user';
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: mine ? 'flex-end' : 'flex-start', alignItems: 'flex-start', gap: 8 }}>
+      {mine ? null : <RobotHead size={36} />}
+      <View
+        style={{
+          maxWidth: '80%',
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          borderRadius: 18,
+          borderTopRightRadius: mine ? 4 : 18,
+          borderTopLeftRadius: mine ? 18 : 4,
+          backgroundColor: mine ? palette.primary : palette.surface,
+          borderWidth: mine ? 0 : 0.5,
+          borderColor: palette.border,
+          gap: 6,
+        }}
+      >
+        {mine ? <Text style={{ color: '#fff', fontSize: 15 }}>{message.text}</Text> : <MarkdownBlock text={message.text} />}
+        {!mine && !message.streaming && message.text ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 4 }}>
+            {(['up', 'down'] as const).map((kind) => (
+              <Pressable
+                key={kind}
+                accessibilityRole="button"
+                accessibilityLabel={kind === 'up' ? '도움이 됐어요' : '아쉬워요'}
+                accessibilityState={{ selected: message.feedback === kind }}
+                hitSlop={6}
+                onPress={() => onVote(kind)}
+                style={{
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  borderRadius: 8,
+                  backgroundColor: message.feedback === kind ? palette.primaryLight : 'transparent',
+                }}
+              >
+                <Text style={{ fontSize: 14, opacity: message.feedback && message.feedback !== kind ? 0.4 : 1 }}>{kind === 'up' ? '👍' : '👎'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** 대시보드 오른쪽 아래 로봇 — 누르면 머리가 한 번 튀고 챗봇이 열린다(웹과 같은 동작) */
+function ChatbotLauncher() {
+  const [bounce, setBounce] = useState(0);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="학생 챗봇 열기"
+      onPress={() => {
+        setBounce((value) => value + 1);
+        setTimeout(() => go('/(student)/chat'), 260);
+      }}
+      style={({ pressed }) => ({ position: 'absolute', right: 8, bottom: 12, opacity: pressed ? 0.85 : 1 })}
+    >
+      <RobotHead size={84} bounce={bounce} />
+    </Pressable>
   );
 }
 

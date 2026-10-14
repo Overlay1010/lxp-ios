@@ -16,9 +16,9 @@ type TechItem = ResumeContent['techStack'][number];
 const PER_PAGE = 12;
 const CHIP_GAP = 6;
 
-function paginate(names: string[], perPage: number): string[][] {
-  const pages: string[][] = [];
-  for (let i = 0; i < names.length; i += perPage) pages.push(names.slice(i, i + perPage));
+function paginate<V>(list: V[], perPage: number): V[][] {
+  const pages: V[][] = [];
+  for (let i = 0; i < list.length; i += perPage) pages.push(list.slice(i, i + perPage));
   return pages.length ? pages : [[]];
 }
 
@@ -37,6 +37,10 @@ export function TechStackEditor({ items, onChange, newId }: { items: TechItem[];
   const [open, setOpen] = useState(false);
 
   const filled = items.filter((item) => item.name.trim() !== '');
+  // 고른 기술도 12개씩 나눠 보여 준다
+  const [selPage, setSelPage] = useState(0);
+  const selPages = paginate(filled, PER_PAGE);
+  const selCurrent = Math.min(selPage, selPages.length - 1);
   const has = (name: string) => items.some((item) => sameSkill(item.name, name));
   const matches = useMemo(() => searchSkills(query), [query]);
   const pages = useMemo(() => paginate(matches, PER_PAGE), [matches]);
@@ -51,6 +55,7 @@ export function TechStackEditor({ items, onChange, newId }: { items: TechItem[];
     const item: TechItem = { id: newId(), name, level: '' };
     onChange([...items, item]);
     setActiveId(item.id);
+    setSelPage(Math.floor(items.filter((x) => x.name.trim() !== '').length / PER_PAGE));
     setQuery('');
     setPage(0);
   };
@@ -67,7 +72,7 @@ export function TechStackEditor({ items, onChange, newId }: { items: TechItem[];
         <T variant="caption" tone="hint">아래에서 태그를 고르거나 직접 입력해 추가하세요.</T>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {filled.map((item) => {
+          {selPages[selCurrent].map((item) => {
             const selected = item.id === activeId;
             const level = item.level.trim();
             return (
@@ -101,6 +106,8 @@ export function TechStackEditor({ items, onChange, newId }: { items: TechItem[];
           })}
         </View>
       )}
+
+      <Pager current={selCurrent} count={selPages.length} total={filled.length} onChange={setSelPage} label="선택한 기술" />
 
       {active ? (
         <View style={{ gap: 8, padding: 12, borderRadius: 12, backgroundColor: palette.background, borderWidth: 1, borderColor: palette.border }}>
@@ -233,37 +240,41 @@ export function TechStackEditor({ items, onChange, newId }: { items: TechItem[];
         {pages[current].length === 0 && !canAddCustom ? <T variant="caption" tone="hint">검색 결과가 없습니다.</T> : null}
       </View>
 
-      {pages.length > 1 ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="이전 후보"
-            disabled={current === 0}
-            hitSlop={8}
-            onPress={() => setPage(current - 1)}
-            style={{ flexDirection: 'row', alignItems: 'center', padding: 6, opacity: current === 0 ? 0.3 : 1 }}
-          >
-            <MaterialIcons name="chevron-left" size={22} color={palette.primary} />
-            <Text style={{ color: palette.primary, fontWeight: '600' }}>이전</Text>
-          </Pressable>
-          <T variant="caption" tone="secondary">
-            {current + 1} / {pages.length} · 전체 {matches.length}개
-          </T>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="다음 후보"
-            disabled={current >= pages.length - 1}
-            hitSlop={8}
-            onPress={() => setPage(current + 1)}
-            style={{ flexDirection: 'row', alignItems: 'center', padding: 6, opacity: current >= pages.length - 1 ? 0.3 : 1 }}
-          >
-            <Text style={{ color: palette.primary, fontWeight: '600' }}>다음</Text>
-            <MaterialIcons name="chevron-right" size={22} color={palette.primary} />
-          </Pressable>
-        </View>
-      ) : null}
+      <Pager current={current} count={pages.length} total={matches.length} onChange={setPage} label="후보" />
       </View>
       ) : null}
+    </View>
+  );
+}
+
+/** 「‹ 이전 · 1 / n · 전체 n개 · 다음 ›」 — 한 페이지뿐이면 숨긴다 */
+function Pager({ current, count, total, onChange, label }: { current: number; count: number; total: number; onChange: (page: number) => void; label: string }) {
+  const { palette } = useTheme();
+  if (count <= 1) return null;
+  const button = (dir: -1 | 1) => {
+    const disabled = dir < 0 ? current === 0 : current >= count - 1;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${dir < 0 ? '이전' : '다음'} ${label}`}
+        disabled={disabled}
+        hitSlop={8}
+        onPress={() => onChange(current + dir)}
+        style={{ flexDirection: 'row', alignItems: 'center', padding: 6, opacity: disabled ? 0.3 : 1 }}
+      >
+        {dir < 0 ? <MaterialIcons name="chevron-left" size={22} color={palette.primary} /> : null}
+        <Text style={{ color: palette.primary, fontWeight: '600' }}>{dir < 0 ? '이전' : '다음'}</Text>
+        {dir > 0 ? <MaterialIcons name="chevron-right" size={22} color={palette.primary} /> : null}
+      </Pressable>
+    );
+  };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      {button(-1)}
+      <T variant="caption" tone="secondary">
+        {current + 1} / {count} · 전체 {total}개
+      </T>
+      {button(1)}
     </View>
   );
 }

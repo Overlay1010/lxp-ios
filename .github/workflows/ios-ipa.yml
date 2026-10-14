@@ -1,0 +1,56 @@
+# .github/workflows/ios-ipa.yml
+# (새 레포용) lms_mobile 내용을 레포 최상단에 둔 경우. 서명 없는 iOS IPA 를 빌드합니다.
+name: ios-unsigned-ipa
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      CI: "1"
+      EXPO_PUBLIC_API_BASE: https://d1zqs4mfabqpqs.cloudfront.net/api
+      EXPO_PUBLIC_WEB_URL: https://d1zqs4mfabqpqs.cloudfront.net
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Select newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+      - name: Set iOS bundle identifier
+        run: |
+          node -e "const f='app.json',j=require('./'+f);j.expo.ios.bundleIdentifier=j.expo.ios.bundleIdentifier||'com.FOvia.lxp';require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
+      - run: npm ci
+      - name: Prebuild iOS project
+        run: npx expo prebuild -p ios --clean
+      - name: Build (unsigned)
+        run: |
+          WS=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WS" .xcworkspace)
+          echo "workspace=$WS scheme=$SCHEME"
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > xcodebuild.log 2>&1 || { grep -E "error:" xcodebuild.log | head -50; tail -150 xcodebuild.log; exit 1; }
+          tail -5 xcodebuild.log
+      - name: Package IPA
+        run: |
+          APP=$(ls -d build/Build/Products/Release-iphoneos/*.app | head -1)
+          mkdir Payload && cp -R "$APP" Payload/
+          zip -qry PLAYDATA-LXP-unsigned.ipa Payload
+          ls -lh PLAYDATA-LXP-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PLAYDATA-LXP-ipa
+          path: PLAYDATA-LXP-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log

@@ -1,21 +1,18 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useState, type ReactNode } from 'react';
-import { router } from 'expo-router';
-import { Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { JobPreferencePresets } from '@web/domain/constants';
-import type { ProfileTechItem, Resume, User } from '@web/domain/types';
-import { TECH_SKILL_LEVELS, canonicalSkill, sameSkill, searchSkills, techSkillLevelOf } from '@web/features/resume/skills/skillCatalog';
+import type { User } from '@web/domain/types';
 
 import { useSession } from '../auth/session';
-import { WEB_URL } from '../data/http';
 import { updateProfile } from '../data/people';
-import { useDb } from '../data/query';
 import { useTheme } from '../theme/Theme';
 import { Btn, Card, Chip, Field, Screen, T, fmt, todayKey, type IconName } from '../ui/kit';
 
 /**
  * 마이페이지 — 웹 `features/mypage/MyPageScreen.tsx` 와 같은 구성.
- * 카드 다섯이 쌓인다: 프로필 요약, 개인 정보, 기술 스택, 취업 희망 조건, 비밀번호.
+ * 카드 넷이 쌓인다: 프로필 요약, 개인 정보, 취업 희망 조건, 비밀번호.
+ * (기술 스택은 앱에서 빼고 이용 안내 · PDF 매뉴얼은 설정으로 옮겼다)
  * 항목은 「아이콘 · 라벨 · 값 · 연필」 한 줄이고, 연필을 누르면 그 자리에서 고친다.
  */
 export function MyPage() {
@@ -24,29 +21,17 @@ export function MyPage() {
   return (
     <Screen title="마이페이지">
       <T variant="caption" tone="secondary" style={{ marginTop: -4 }}>
-        프로필 · 연락처 · 기술 스택 · 취업 희망 조건 · 비밀번호를 관리합니다.
+        프로필 · 연락처 · 취업 희망 조건 · 비밀번호를 관리합니다.
       </T>
       <ProfileOverviewCard user={user} />
       <PersonalInfoCard user={user} />
-      <TechStackCard user={user} />
       <JobPreferencesCard user={user} />
       <PasswordCard />
 
-      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 4, paddingTop: 4 }}>
-        <TextLink icon="tour" label="이용 안내 다시보기" onPress={() => go('/tour?replay=1')} />
-        <TextLink icon="picture-as-pdf" label="PDF 매뉴얼 보기" onPress={() => void Linking.openURL(`${WEB_URL}/manuals/${manualFile(user.role)}`)} />
-      </View>
     </Screen>
   );
 }
 
-function go(path: string) {
-  router.push(path as never);
-}
-
-function manualFile(role: string): string {
-  return role === 'admin' ? 'admin_manual.pdf' : role === 'instructor' ? 'instructor_manual.pdf' : 'student_manual.pdf';
-}
 
 /** 「SK네트웍스 Family AI 캠프 34기」를 과정 이름과 기수로 나눈다 */
 function splitCohort(name: string): { course: string; term: string } {
@@ -87,19 +72,6 @@ function IconBtn({ icon, label, onPress }: { icon: IconName; label: string; onPr
   );
 }
 
-function TextLink({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  const { palette } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
-    >
-      <MaterialIcons name={icon} size={18} color={palette.primary} />
-      <Text style={{ color: palette.primary, fontSize: 14, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
-  );
-}
 
 function ProfileOverviewCard({ user }: { user: User }) {
   const { palette } = useTheme();
@@ -300,174 +272,6 @@ function EditableRow({
         />
       ) : null}
     </View>
-  );
-}
-
-type TechItem = { id: string; name: string; level: string };
-const techId = () => `pt${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-
-/** 가져올 이력서 — 기본 이력서 중 가장 최근에 고친 것, 없으면 아무 이력서 중 가장 최근. 기술스택이 있는 것만 */
-function resumeWithTech(resumes: Resume[]): Resume | undefined {
-  const withTech = resumes.filter((r) => r.content.techStack.some((t) => t.name.trim() !== ''));
-  const time = (r: Resume) => (r.updatedAt ? new Date(r.updatedAt).getTime() : 0);
-  const latest = (list: Resume[]) => [...list].sort((a, b) => time(b) - time(a))[0];
-  return latest(withTech.filter((r) => r.isBaseResume)) ?? latest(withTech);
-}
-
-/**
- * 기술 스택 — 이력서 기술스택이 「마이페이지에서 불러오기」로 가져가는 원본.
- * 칩을 누르면 숙련도 5단계(웹과 같은 설명)를 고르고, ✕ 로 지운다.
- */
-function TechStackCard({ user }: { user: User }) {
-  const { palette } = useTheme();
-  const { error, save: saveUser } = useSave();
-  const resumes = (useDb()?.resumes ?? []).filter((r) => r.userId === user.uid);
-  const [items, setItems] = useState<TechItem[]>(() =>
-    (user.techStack ?? (user.skills ?? []).map((name) => ({ name, level: '' }))).map((t) => ({ id: techId(), name: t.name, level: t.level ?? '' })),
-  );
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-
-  const save = (next: TechItem[]) => {
-    setItems(next);
-    const techStack: ProfileTechItem[] = next.filter((t) => t.name.trim() !== '').map(({ name, level }) => ({ name, level }));
-    saveUser(user.uid, { techStack, skills: techStack.map((t) => t.name) });
-  };
-  const add = (raw: string) => {
-    const name = canonicalSkill(raw.trim());
-    setQuery('');
-    if (!name || items.some((t) => sameSkill(t.name, name))) return;
-    save([...items, { id: techId(), name, level: '' }]);
-  };
-
-  const source = resumeWithTech(resumes);
-  const fresh = (source?.content.techStack ?? []).filter((t) => t.name.trim() !== '' && !items.some((mine) => sameSkill(mine.name, t.name)));
-  const active = items.find((t) => t.id === activeId);
-  const suggestions = query.trim() ? searchSkills(query).filter((name) => !items.some((t) => sameSkill(t.name, name))).slice(0, 6) : [];
-
-  return (
-    <Card style={{ gap: 10 }}>
-      <CardTitle
-        title="기술 스택"
-        right={
-          fresh.length > 0 ? (
-            <TextLink
-              icon="download"
-              label={`이력서에서 가져오기 (${fresh.length})`}
-              onPress={() => save([...items, ...fresh.map((t) => ({ id: techId(), name: t.name, level: t.level ?? '' }))])}
-            />
-          ) : null
-        }
-      />
-      <T variant="caption" tone="secondary">여기 적어 두면 이력서 기술스택에서 「마이페이지에서 불러오기」로 한 번에 넣을 수 있어요.</T>
-
-      {items.length > 0 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {items.map((item) => {
-            const selected = item.id === activeId;
-            const level = item.level.trim();
-            return (
-              <View
-                key={item.id}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  borderRadius: 999,
-                  borderWidth: 1,
-                  borderColor: selected ? palette.primary : palette.border,
-                  backgroundColor: selected ? palette.primaryLight : palette.surface,
-                }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.name} 숙련도 고르기`}
-                  onPress={() => setActiveId(selected ? null : item.id)}
-                  style={{ paddingLeft: 12, paddingRight: 4, paddingVertical: 7 }}
-                >
-                  <Text style={{ color: palette.text, fontSize: 14 }}>
-                    {item.name}
-                    {level ? <Text style={{ color: palette.primary, fontWeight: '600' }}>{` · ${level}`}</Text> : null}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.name} 지우기`}
-                  hitSlop={6}
-                  onPress={() => {
-                    if (selected) setActiveId(null);
-                    save(items.filter((t) => t.id !== item.id));
-                  }}
-                  style={{ paddingLeft: 2, paddingRight: 10, paddingVertical: 7 }}
-                >
-                  <MaterialIcons name="close" size={14} color={palette.textSecondary} />
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
-      ) : null}
-
-      {active ? (
-        <View style={{ gap: 8, padding: 12, borderRadius: 12, backgroundColor: palette.background, borderWidth: 1, borderColor: palette.border }}>
-          <View style={{ gap: 2 }}>
-            <T variant="label">{active.name} 숙련도</T>
-            <T variant="caption" tone="hint">(선택) 같은 단계를 다시 누르면 지워집니다</T>
-          </View>
-          {active.level.trim() && !techSkillLevelOf(active.level) ? (
-            <T variant="caption" tone="secondary">기존 값 &apos;{active.level}&apos;은(는) 단계 목록에 없습니다. 아래에서 다시 고르면 바뀝니다.</T>
-          ) : null}
-          {TECH_SKILL_LEVELS.map((level) => {
-            const selected = techSkillLevelOf(active.level)?.label === level.label;
-            return (
-              <Pressable
-                key={level.label}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => save(items.map((t) => (t.id === active.id ? { ...t, level: selected ? '' : level.label } : t)))}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: 10,
-                  borderRadius: 10,
-                  borderWidth: 1,
-                  borderColor: selected ? palette.primary : palette.border,
-                  backgroundColor: selected ? palette.primaryLight : palette.surface,
-                  opacity: pressed ? 0.7 : 1,
-                })}
-              >
-                <Text style={{ width: 48, fontWeight: '700', color: selected ? palette.primary : palette.text }}>{level.label}</Text>
-                <T variant="caption" tone="secondary" style={{ flex: 1 }}>{level.description}</T>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={() => add(query)}
-          placeholder="기술 이름 입력 (예: Python)"
-          placeholderTextColor={palette.textHint}
-          autoCapitalize="none"
-          returnKeyType="done"
-          style={{ flex: 1, borderWidth: 1, borderColor: palette.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, color: palette.text, backgroundColor: palette.surface }}
-        />
-        <View style={{ width: 72 }}>
-          <Btn label="추가" tone="ghost" onPress={() => add(query)} />
-        </View>
-      </View>
-      {suggestions.length > 0 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {suggestions.map((name) => (
-            <Chip key={name} label={`+ ${name}`} onPress={() => add(name)} />
-          ))}
-        </View>
-      ) : null}
-      {error ? <T variant="caption" tone="error">{error}</T> : null}
-    </Card>
   );
 }
 

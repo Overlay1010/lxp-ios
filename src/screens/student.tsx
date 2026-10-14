@@ -132,6 +132,9 @@ export function DashboardPage() {
   const boot = useBootstrap();
   const db = boot.data;
   const { palette } = useTheme();
+  const [rowWidth, setRowWidth] = useState(0);
+  const wideRow = rowWidth >= 640;
+  const cardWidth = wideRow ? Math.min(Math.floor((rowWidth - 12) / 2), 420) : Math.min(rowWidth, 420);
   const notices = useNotices().slice(0, 5);
   const tasks = useFormTasks();
   const responses = useFormResponses();
@@ -191,21 +194,29 @@ export function DashboardPage() {
         onPress={() => go('/(student)/mypage')}
       />
 
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <StatTile
-          icon="savings"
-          label="마일리지"
-          value={`${(user?.mileageBalance ?? 0).toLocaleString('ko-KR')} P`}
-          tone="warning"
-          onPress={() => go('/(student)/(tabs)/mileage')}
-        />
-        <StatTile
-          icon="event-available"
-          label="오늘 출결"
-          value={status ? AttendanceLabels[status] ?? status : '기록 없음'}
-          tone={statusTone}
-          onPress={() => go('/(student)/attendance')}
-        />
+      {/* 마일리지는 웹과 같은 신용카드 모양 — 넓은 화면(아이패드)은 카드 옆에 오늘 출결, 폰은 카드 아래 */}
+      <View
+        onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
+        style={{ flexDirection: wideRow ? 'row' : 'column', gap: 12, alignItems: wideRow ? 'stretch' : 'center' }}
+      >
+        {rowWidth > 0 ? (
+          <Pressable
+            onPress={() => go('/(student)/(tabs)/mileage')}
+            accessibilityRole="button"
+            style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1 })}
+          >
+            <MileageCard balance={user?.mileageBalance ?? 0} holderName={user?.displayName} width={cardWidth} />
+          </Pressable>
+        ) : null}
+        <View style={wideRow ? { flex: 1 } : { width: '100%', flexDirection: 'row' }}>
+          <StatTile
+            icon="event-available"
+            label="오늘 출결"
+            value={status ? AttendanceLabels[status] ?? status : '기록 없음'}
+            tone={statusTone}
+            onPress={() => go('/(student)/attendance')}
+          />
+        </View>
       </View>
 
       <Card style={{ paddingVertical: 14 }}>

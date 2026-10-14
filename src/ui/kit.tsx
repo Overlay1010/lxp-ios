@@ -22,6 +22,12 @@ import { elevation, hit, radius, typography, type TypeVariant } from '../theme/t
 import { useTheme } from '../theme/Theme';
 import type { Palette } from '../theme/tokens';
 
+/**
+ * 아이패드처럼 넓은 화면에서 본문 폭을 이만큼으로 묶고 가운데에 둔다 — 목록 · 입력칸이 끝없이 늘어나지 않게.
+ * 되돌리려면 null 로 바꾸면 된다(예전처럼 화면을 꽉 채운다). 좌석 배치도처럼 넓어야 하는 화면은 Screen 에 fullWidth.
+ */
+export const TABLET_MAX_WIDTH: number | null = 720;
+
 export type IconName = ComponentProps<typeof MaterialIcons>['name'];
 export type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info' | 'neutral';
 
@@ -107,8 +113,11 @@ export function Screen({
   right,
   stickToBottom,
   scrollRef: externalScrollRef,
+  fullWidth,
 }: {
   title: string;
+  /** 넓은 화면에서도 폭을 묶지 않는다 — 좌석 배치도 · 불시 점검처럼 화면 폭을 다 쓰는 곳 */
+  fullWidth?: boolean;
   /** 화면 안 특정 위치로 옮겨야 할 때 — 본문 ScrollView 를 넘겨받는다 */
   scrollRef?: RefObject<ScrollView | null>;
   /** 채팅처럼 내용이 늘면 맨 아래를 따라간다 */
@@ -130,6 +139,7 @@ export function Screen({
   const ownScrollRef = useRef<ScrollView>(null);
   const scrollRef = externalScrollRef ?? ownScrollRef;
   const [pulling, setPulling] = useState(false);
+  const narrow = TABLET_MAX_WIDTH !== null && !fullWidth ? { width: '100%' as const, maxWidth: TABLET_MAX_WIDTH, alignSelf: 'center' as const } : null;
   const pull = onRefresh
     ? () => {
         const pending = onRefresh();
@@ -151,7 +161,7 @@ export function Screen({
           <View style={styles.hit}>{right}</View>
         </View>
       ) : (
-        <View style={styles.largeBar}>
+        <View style={[styles.largeBar, narrow]}>
           {left}
           <T variant="hero" style={styles.fill} numberOfLines={1}>
             {title}
@@ -175,7 +185,7 @@ export function Screen({
           <ScrollView
             ref={scrollRef}
             onContentSizeChange={stickToBottom ? () => scrollRef.current?.scrollToEnd({ animated: true }) : undefined}
-            contentContainerStyle={styles.body}
+            contentContainerStyle={[styles.body, narrow]}
             keyboardShouldPersistTaps="handled"
             refreshControl={
               pull ? (

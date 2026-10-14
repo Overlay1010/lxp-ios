@@ -392,7 +392,7 @@ export function AttendanceAdminPage({ initialTab = 'requests' }: { initialTab?: 
   };
   const pending = issues.filter((issue) => issue.status === 'submitted').length;
   return (
-    <Screen title={navLabel(RoutePaths.adminAttendance, '출석 관리')} onRefresh={refreshBootstrap}>
+    <Screen fullWidth title={navLabel(RoutePaths.adminAttendance, '출석 관리')} onRefresh={refreshBootstrap}>
       <Segmented
         options={[
           { key: 'requests', label: pending > 0 ? `출결 신청 ${pending}` : '출결 신청' },
@@ -681,7 +681,7 @@ export function PresencePage({ home = false }: { home?: boolean }) {
   );
 
   return (
-    <Screen title={title} back={!home} left={home ? <MenuButton /> : undefined} onRefresh={refreshBootstrap}>
+    <Screen fullWidth title={title} back={!home} left={home ? <MenuButton /> : undefined} onRefresh={refreshBootstrap}>
       <T tone="secondary">
         {user?.cohortName || '기수 없음'} · 진행 중: {running === null ? '쉬는 시간' : `${running.label} 교시`}
       </T>

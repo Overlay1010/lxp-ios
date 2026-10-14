@@ -330,6 +330,30 @@ export function ResumeEditPage({ id }: { id: string }) {
     patch({ [key]: draft[key].filter((_, i) => i !== index) } as Partial<ResumeContent>);
   }
 
+  /** 웹과 같다 — 비어 있는 칸만 마이페이지 값으로 채우고, 이력서에 없는 기술 스택을 숙련도째 더한다 */
+  const fillFromMyPage = () => {
+    if (!user) return;
+    const info = draft.basicInfo;
+    const next = {
+      ...info,
+      name: info.name || user.displayName || '',
+      email: info.email || user.personalEmail || user.email || '',
+      birthDate: info.birthDate || (user.birthDate ?? '').replace(/-/g, '.'),
+      githubUrl: info.githubUrl || (user.socialLinks?.github ?? ''),
+      blogUrl: info.blogUrl || (user.socialLinks?.blog ?? ''),
+    };
+    const filledFields = (Object.keys(next) as (keyof typeof next)[]).filter((key) => next[key] !== info[key]).length;
+    const norm = (name: string) => name.replace(/\s+/g, '').toLowerCase();
+    const have = new Set(draft.techStack.map((row) => norm(row.name)));
+    const freshTech = (user.techStack ?? []).filter((row) => row.name.trim() && !have.has(norm(row.name)));
+    patch({
+      basicInfo: next,
+      techStack: [...draft.techStack, ...freshTech.map((row) => ({ id: newId(), name: row.name.trim(), level: row.level ?? '' }))],
+    });
+    const parts = [filledFields > 0 ? `기본 정보 ${filledFields}칸` : '', freshTech.length > 0 ? `기술 ${freshTech.length}개` : ''].filter(Boolean);
+    setMessage(parts.length > 0 ? `마이페이지에서 ${parts.join(' · ')}를 채웠어요. 저장을 눌러 주세요.` : '채울 마이페이지 정보가 없어요.');
+  };
+
   const save = () => {
     if (!user || saving) return;
     setSaving(true);
@@ -361,6 +385,9 @@ export function ResumeEditPage({ id }: { id: string }) {
       <Field label="이력서 제목" value={title} onChangeText={setTitle} />
 
       <SectionCard title="기본 정보">
+        {!existing || existing.userId === user?.uid ? (
+          <Btn label="마이페이지 정보로 빈 칸 채우기" icon="person" tone="soft" onPress={fillFromMyPage} />
+        ) : null}
         <Pair wide={wide}>
           <Field label="이름" value={draft.basicInfo.name} onChangeText={(v) => basic('name', v)} />
           <Field label="생년월일" value={draft.basicInfo.birthDate} onChangeText={(v) => basic('birthDate', v)} placeholder="YYYY-MM-DD" />

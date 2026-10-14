@@ -24,7 +24,7 @@ jobs:
           git init -q "$T"
           git -C "$T" remote add origin https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-4th-2Team.git
           git -C "$T" sparse-checkout set lms_react/src
-          git -C "$T" fetch -q --depth 1 --filter=blob:none origin 1aeee0fddfee933758c83fd6db042a46f37821aa
+          git -C "$T" fetch -q --depth 1 --filter=blob:none origin 8f14efa4946e27597c7c9cf9ce6c304d94657f59
           git -C "$T" checkout -q FETCH_HEAD
           mkdir -p ../lms_react && cp -R "$T/lms_react/src" ../lms_react/
           ls ../lms_react/src
@@ -89,7 +89,7 @@ jobs:
           git init -q "$T"
           git -C "$T" remote add origin https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-4th-2Team.git
           git -C "$T" sparse-checkout set lms_react/src
-          git -C "$T" fetch -q --depth 1 --filter=blob:none origin 1aeee0fddfee933758c83fd6db042a46f37821aa
+          git -C "$T" fetch -q --depth 1 --filter=blob:none origin 8f14efa4946e27597c7c9cf9ce6c304d94657f59
           git -C "$T" checkout -q FETCH_HEAD
           mkdir -p ../lms_react && cp -R "$T/lms_react/src" ../lms_react/
       - run: npm ci

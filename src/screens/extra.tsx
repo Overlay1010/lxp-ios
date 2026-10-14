@@ -17,7 +17,7 @@ import { useDismissedToday, useSeenAlerts, visibleAlerts } from '../data/alertSe
 import { featuredPostings, fetchApplyLink, fetchPosting, type Posting } from '../data/jobs';
 import { updateResume, useFeedbacks, useResumes, createResume, setBaseResume, deleteResume } from '../data/resumes';
 import { useAlerts, dismissAlertToday, markAlertRead } from '../data/notices';
-import { Badge, Btn, Card, Chip, EmptyState, Field, Muted, Row, Screen, T, goBack, todayKey } from '../ui/kit';
+import { Badge, Btn, Card, Chip, EmptyState, Field, Muted, Row, Screen, Segmented, T, goBack, todayKey } from '../ui/kit';
 import { ChipRow, confirmAction } from '../ui/form';
 import { useTheme } from '../theme/Theme';
 import { elevation } from '../theme/tokens';
@@ -225,20 +225,75 @@ export function ResumeListPage({ canApprove = false }: { canApprove?: boolean })
   return <ReviewerResumeList />;
 }
 
+type ReviewFilter = 'requested' | 'approved' | 'all';
+
+/**
+ * 관리자 · 강사의 이력서 목록 — 웹 ReviewerResumesScreen 과 같다.
+ * 작성 중인 이력서는 아직 학생의 것이라 올리지 않는다: 피드백을 요청했거나 승인한 것만, 최근 수정 순.
+ * 공고 맞춤 지원에서 만든 자소서(지원용 사본)와 편집용 사본으로 옮긴 첨삭 작업본은 뺀다.
+ */
 function ReviewerResumeList() {
-  const resumes = useResumes();
+  const all = useResumes();
   const { user } = useSession();
+  const { palette } = useTheme();
+  const [filter, setFilter] = useState<ReviewFilter>('requested');
   const base = user?.role === 'instructor' ? '/(instructor)/resume' : '/(admin)/resume';
+  const time = (r: Resume) => (r.updatedAt ? new Date(r.updatedAt).getTime() : 0);
+  const resumes = withoutPromotedWorkCopies(all)
+    .filter((r) => !isApplyCopy(r))
+    .filter((r) => r.status === 'feedbackRequested' || r.status === 'approved')
+    .sort((a, b) => time(b) - time(a));
+  const counts: Record<ReviewFilter, number> = {
+    requested: resumes.filter((r) => r.status === 'feedbackRequested').length,
+    approved: resumes.filter((r) => r.status === 'approved').length,
+    all: resumes.length,
+  };
+  const shown = filter === 'all' ? resumes : resumes.filter((r) => (filter === 'requested' ? r.status === 'feedbackRequested' : r.status === 'approved'));
+  const subtitle =
+    user?.role === 'instructor'
+      ? `${user.cohortName || '담당 기수'} · 피드백을 요청했거나 승인한 이력서만 보입니다.`
+      : '보고 있는 기수의 이력서입니다. 피드백을 요청했거나 승인한 것만 보입니다.';
+
   return (
-    <Screen title="이력서">
-      {resumes.map((resume) => (
-        <Row
-          key={resume.id}
-          title={resume.title}
-          subtitle={`${resume.userDisplayName ?? ''} · ${ResumeStatusLabels[resume.status] ?? '작성 중'}`}
-          onPress={() => router.push(`${base}/${encodeURIComponent(resume.id)}` as never)}
-        />
-      ))}
+    <Screen title="이력서 관리" onRefresh={refreshBootstrap}>
+      <T variant="caption" tone="secondary">{subtitle}</T>
+      <Segmented
+        options={[
+          { key: 'requested', label: `피드백 요청 ${counts.requested}` },
+          { key: 'approved', label: `승인 ${counts.approved}` },
+          { key: 'all', label: `전체 ${counts.all}` },
+        ]}
+        value={filter}
+        onChange={setFilter}
+      />
+      {shown.length === 0 ? (
+        <Card>
+          <EmptyState icon="description" text={resumes.length === 0 ? '피드백을 요청한 이력서가 없습니다' : '이 묶음에 해당하는 이력서가 없습니다'} />
+        </Card>
+      ) : (
+        shown.map((resume) => {
+          const done = computeSections(resume.content);
+          const filled = ResumeSectionKeys.filter((key) => done[key]).length;
+          const approved = resume.status === 'approved';
+          return (
+            <Card key={resume.id} onPress={() => router.push(`${base}/${encodeURIComponent(resume.id)}` as never)} style={{ gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <T variant="label" tone="secondary" style={{ flex: 1 }} numberOfLines={1}>{resume.userDisplayName ?? resume.userId}</T>
+                <Badge label={ResumeStatusLabels[resume.status] ?? ''} tone={approved ? 'success' : 'info'} />
+              </View>
+              <T variant="subtitle" numberOfLines={2}>{resume.title}</T>
+              <SectionBar filled={filled} total={ResumeSectionKeys.length} thin />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <T variant="caption" tone="secondary" style={{ flex: 1 }}>
+                  {resume.updatedAt ? `수정 ${new Date(resume.updatedAt).toLocaleDateString('ko-KR')}` : '수정일 없음'} ·{' '}
+                  {resume.feedbackCount ? `피드백 ${resume.feedbackCount}건` : '아직 남긴 피드백 없음'}
+                </T>
+                <MaterialIcons name="chevron-right" size={20} color={palette.textHint} />
+              </View>
+            </Card>
+          );
+        })
+      )}
     </Screen>
   );
 }
@@ -605,7 +660,7 @@ export function ResumeViewPage({ id }: { id: string }) {
       <Card style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <T variant="title" style={{ flex: 1 }}>{resume.title}</T>
-          <Badge label={ResumeStatusLabels[resume.status] ?? '작성 중'} tone={resume.status === 'approved' ? 'success' : resume.status === 'feedbackRequested' ? 'warning' : 'neutral'} />
+          <Badge label={ResumeStatusLabels[resume.status] ?? '작성 중'} tone={resume.status === 'approved' ? 'success' : resume.status === 'feedbackRequested' ? 'info' : 'neutral'} />
         </View>
         <T variant="caption" tone="secondary">
           {line(resume.userDisplayName, resume.isBaseResume ? '기본 이력서' : undefined, resume.updatedAt ? `수정 ${new Date(resume.updatedAt).toLocaleDateString('ko-KR')}` : undefined)}

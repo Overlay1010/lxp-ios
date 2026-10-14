@@ -1,4 +1,5 @@
-import { MANUALS, type ManualBlock, type ManualRole } from './content';
+import { MANUALS, SHOT_BY_BLOCK, type ManualBlock, type ManualRole } from './content';
+import { SHOTS } from './shots';
 
 /**
  * 사용 설명서 PDF 용 HTML — expo-print 가 이 HTML 을 A4 PDF 로 만든다.
@@ -12,7 +13,12 @@ const rich = (text: string) => esc(text).replace(/「([^」]+)」/g, '<b class="
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-function block(b: ManualBlock, chapter: number, index: number): string {
+function figure(key: string, wide: boolean): string {
+  const src = SHOTS[key];
+  return src ? `<img class="${wide ? 'shot-wide' : 'shot'}" src="${src}" alt="" />` : '';
+}
+
+function block(b: ManualBlock, chapter: number, index: number, role: ManualRole): string {
   const parts: string[] = [];
   parts.push(`<h3><span class="bn">${chapter}.${index}</span>${esc(b.title)}</h3>`);
   if (b.where) parts.push(`<p class="where"><span>여는 곳</span>${rich(b.where)}</p>`);
@@ -29,7 +35,17 @@ function block(b: ManualBlock, chapter: number, index: number): string {
   }
   if (b.tip) parts.push(`<div class="note tip"><span>TIP</span><p>${rich(b.tip)}</p></div>`);
   if (b.pc) parts.push(`<div class="note pc"><span>PC 웹</span><p>${rich(b.pc)}</p></div>`);
-  return `<section class="block">${parts.join('')}</section>`;
+  const shot = SHOT_BY_BLOCK[role][b.title];
+  if (!shot) return `<section class="block">${parts.join('')}</section>`;
+  const head = parts.shift() ?? '';
+  const text = parts.join('');
+  if (shot.wide) {
+    return `<section class="block wide">${head}${text}<div class="fig-wide">${figure(shot.keys[0], true)}<p class="cap">태블릿 가로 화면</p></div></section>`;
+  }
+  if (shot.keys.length > 1) {
+    return `<section class="block wide">${head}${text}<div class="fig-row">${shot.keys.map((k) => figure(k, false)).join('')}</div></section>`;
+  }
+  return `<section class="block">${head}<div class="with-shot"><div class="txt">${text}</div><div class="fig">${figure(shot.keys[0], false)}</div></div></section>`;
 }
 
 export function manualHtml(role: ManualRole, issued = new Date()): string {
@@ -47,9 +63,9 @@ export function manualHtml(role: ManualRole, issued = new Date()): string {
             <div class="ch-num">${pad(i + 1)}</div>
             <div><h2>${esc(c.title)}</h2><p>${esc(c.summary)}</p></div>
           </header>
-          ${c.blocks.length ? block(c.blocks[0], i + 1, 1) : ''}
+          ${c.blocks.length ? block(c.blocks[0], i + 1, 1, role) : ''}
         </div>
-        ${c.blocks.slice(1).map((b, j) => block(b, i + 1, j + 2)).join('')}
+        ${c.blocks.slice(1).map((b, j) => block(b, i + 1, j + 2, role)).join('')}
       </article>`,
     )
     .join('');
@@ -114,6 +130,16 @@ export function manualHtml(role: ManualRole, issued = new Date()): string {
   .note { display: flex; gap: 3mm; align-items: flex-start; border-radius: 8px; padding: 2.6mm 3.5mm; margin: 2mm 0; font-size: 9.5pt; }
   .note p { margin: 0; }
   .note span { flex: none; font-size: 7.5pt; font-weight: 800; letter-spacing: 0.5px; padding: 0.6mm 2mm; border-radius: 4px; margin-top: 0.5mm; }
+  .with-shot { display: grid; grid-template-columns: 1fr 44mm; gap: 6mm; align-items: start; }
+  .with-shot .txt { min-width: 0; }
+  .shot { width: 100%; border-radius: 3.5mm; border: 1px solid #cbd5e1; box-shadow: 0 2mm 5mm rgba(15,23,42,0.12); display: block; }
+  .fig-row { display: flex; gap: 6mm; justify-content: center; margin-top: 3mm; }
+  .fig-row .shot { width: 44mm; }
+  .block.wide { page-break-inside: auto; break-inside: auto; }
+  .fig-wide, .fig-row { page-break-inside: avoid; break-inside: avoid; }
+  .fig-wide { margin-top: 3mm; text-align: center; }
+  .shot-wide { width: 150mm; max-width: 100%; border-radius: 3mm; border: 1px solid #cbd5e1; box-shadow: 0 2mm 5mm rgba(15,23,42,0.12); }
+  .cap { margin: 1.5mm 0 0; color: #6b7280; font-size: 8.5pt; }
   .tip { background: #f0f9ff; border-left: 3px solid #0284c7; }
   .tip span { background: #0284c7; color: #fff; }
   .pc { background: #f8fafc; border-left: 3px solid #64748b; }
@@ -133,7 +159,7 @@ export function manualHtml(role: ManualRole, issued = new Date()): string {
   <section class="toc">
     <h2>차례</h2>
     <ol>${toc}</ol>
-    <div class="guide"><b>읽는 법</b> — 「」 안의 글자는 앱 화면에 보이는 버튼 · 메뉴 이름 그대로입니다. <b>여는 곳</b>은 그 기능을 여는 위치, <b>TIP</b>은 알아 두면 좋은 점, <b>PC 웹</b>은 PC 웹에서 이어서 하는 일입니다.</div>
+    <div class="guide"><b>읽는 법</b> — 「」 안의 글자는 앱 화면에 보이는 버튼 · 메뉴 이름 그대로입니다. <b>여는 곳</b>은 그 기능을 여는 위치, <b>TIP</b>은 알아 두면 좋은 점, <b>PC 웹</b>은 PC 웹에서 이어서 하는 일입니다. 화면 캡처는 가짜 데모 데이터로 찍어 실제 이름 · 숫자와 다릅니다.</div>
   </section>
 
   ${chapters}

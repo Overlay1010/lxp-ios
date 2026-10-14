@@ -4,9 +4,17 @@ name: app-build
 on:
   # 수정이 다 끝난 뒤 한 번에 빌드한다 — push 할 때마다 돌지 않게 수동 실행만
   workflow_dispatch:
+    inputs:
+      targets:
+        description: 'both / ios / android'
+        default: both
+      mac:
+        description: 'macOS 러너 (arm64 가 밀리면 macos-15-intel)'
+        default: macos-latest
 jobs:
   build:
-    runs-on: macos-latest
+    if: inputs.targets != 'android'
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 90
     env:
       CI: "1"
@@ -67,6 +75,7 @@ jobs:
           path: xcodebuild.log
 
   android:
+    if: inputs.targets != 'ios'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

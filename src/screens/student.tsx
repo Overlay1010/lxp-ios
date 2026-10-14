@@ -1101,26 +1101,28 @@ export function MileagePage() {
   const { user } = useSession();
   const { palette } = useTheme();
   const { width } = useWindowDimensions();
+  const [areaWidth, setAreaWidth] = useState(0);
   const tx = useTransactions(user?.uid);
   const earned = tx.filter((row) => row.amount > 0).reduce((sum, row) => sum + row.amount, 0);
   const spent = tx.filter((row) => row.amount < 0).reduce((sum, row) => sum - row.amount, 0);
-  return (
-    <Screen title="마일리지" back={false} onRefresh={refreshBootstrap}>
-      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 4 }}>
-        <MileageCard balance={user?.mileageBalance ?? 0} holderName={user?.displayName} width={Math.min(width - 32, 420)} />
-        <T variant="caption" tone="secondary">
-          적립 +{earned.toLocaleString('ko-KR')} · 사용 -{spent.toLocaleString('ko-KR')}
-        </T>
+  // 아이패드 가로처럼 넓으면 카드는 왼쪽에 두고 나머지(합계 · 바로가기 · 내역)는 오른쪽으로
+  const landscape = areaWidth >= 1000;
+  const cardWidth = landscape ? 420 : Math.min((areaWidth || width - 32), 420);
+
+  const card = <MileageCard balance={user?.mileageBalance ?? 0} holderName={user?.displayName} width={cardWidth} />;
+
+  const actions = (
+    <Card style={{ paddingVertical: 14 }}>
+      <View style={{ flexDirection: 'row' }}>
+        <QuickAction icon="storefront" label="상점" onPress={() => go('/(student)/shop')} />
+        <QuickAction icon="shopping-cart" label="장바구니" onPress={() => go('/(student)/cart')} />
+        <QuickAction icon="emoji-events" label="퀘스트" onPress={() => go('/(student)/quests')} />
       </View>
+    </Card>
+  );
 
-      <Card style={{ paddingVertical: 14 }}>
-        <View style={{ flexDirection: 'row' }}>
-          <QuickAction icon="storefront" label="상점" onPress={() => go('/(student)/shop')} />
-          <QuickAction icon="shopping-cart" label="장바구니" onPress={() => go('/(student)/cart')} />
-          <QuickAction icon="emoji-events" label="퀘스트" onPress={() => go('/(student)/quests')} />
-        </View>
-      </Card>
-
+  const history = (
+    <>
       <SectionHeader title="적립 · 사용 내역" />
       {tx.length === 0 ? (
         <Card><EmptyState icon="receipt-long" text="아직 내역이 없습니다" /></Card>
@@ -1148,6 +1150,37 @@ export function MileagePage() {
           })}
         </ListGroup>
       )}
+    </>
+  );
+
+  return (
+    <Screen title="마일리지" back={false} onRefresh={refreshBootstrap}>
+      <View onLayout={(event) => setAreaWidth(event.nativeEvent.layout.width)}>
+        {landscape ? (
+          <View style={{ flexDirection: 'row', gap: 24, alignItems: 'flex-start' }}>
+            <View style={{ width: cardWidth, paddingTop: 4 }}>{card}</View>
+            <View style={{ flex: 1, gap: 12 }}>
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <StatTile icon="add-circle-outline" label="총 적립" value={`+${earned.toLocaleString('ko-KR')} P`} tone="success" />
+                <StatTile icon="remove-circle-outline" label="총 사용" value={`-${spent.toLocaleString('ko-KR')} P`} tone="error" />
+              </View>
+              {actions}
+              {history}
+            </View>
+          </View>
+        ) : (
+          <View style={{ gap: 12 }}>
+            <View style={{ alignItems: 'center', gap: 10, paddingVertical: 4 }}>
+              {card}
+              <T variant="caption" tone="secondary">
+                적립 +{earned.toLocaleString('ko-KR')} · 사용 -{spent.toLocaleString('ko-KR')}
+              </T>
+            </View>
+            {actions}
+            {history}
+          </View>
+        )}
+      </View>
     </Screen>
   );
 }

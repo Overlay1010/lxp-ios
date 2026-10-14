@@ -2,6 +2,7 @@ import type { RecordType, UserRole } from '@web/domain/types';
 import type { ReactNode } from 'react';
 
 import {
+  AlertsPage,
   ResumeEditPage,
   ResumeListPage,
 } from './extra';
@@ -55,6 +56,7 @@ const recordTypes = new Set(['certification', 'study', 'blog', 'studyCert', 'pre
 export function StudentRoute({ parts }: { parts: string[] }): ReactNode {
   const [a, b, c] = parts;
   if (a === 'notice' && b) return <NoticePage id={b} />;
+  if (a === 'alerts') return <AlertsPage />;
   if (a === 'post' && b) return <PostPage id={b} />;
   if (a === 'records' && b === 'new') return <RecordNewPage />;
   if (a === 'records' && b === 'form' && c && recordTypes.has(c)) return <RecordFormPage type={c as RecordType} />;

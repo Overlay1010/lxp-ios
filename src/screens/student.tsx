@@ -35,6 +35,7 @@ import type {
 } from '@web/domain/types';
 
 import { useSession } from '../auth/session';
+import { AlertBell } from './extra';
 import { useIssues, submitAttendanceRequest, cancelAttendanceRequest } from '../data/attendance';
 import { useFormResponses, useFormTasks, markFormResponded, submitFormResponse } from '../data/forms';
 import { WEB_URL } from '../data/http';
@@ -112,6 +113,8 @@ export function DashboardPage() {
       title={navLabel(RoutePaths.dashboard, '대시보드')}
       back={false}
       right={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+        <AlertBell />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={attendanceLabel}
@@ -130,6 +133,7 @@ export function DashboardPage() {
           <MaterialIcons name={navIcon(RoutePaths.attendanceRequest, 'event-busy')} size={18} color={palette.primary} />
           <Text style={{ color: palette.primary, fontSize: 14, fontWeight: '600' }}>{attendanceLabel}</Text>
         </Pressable>
+        </View>
       }
       loading={boot.isLoading}
       error={boot.isError && !db ? '대시보드를 불러오지 못했습니다.' : null}

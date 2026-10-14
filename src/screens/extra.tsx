@@ -13,6 +13,7 @@ import type { Resume, ResumeContent } from '@web/domain/types';
 
 import { useSession } from '../auth/session';
 import { refreshBootstrap } from '../data/query';
+import { markAlertSeen, useSeenAlerts, visibleAlerts } from '../data/alertSeen';
 import { featuredPostings, fetchApplyLink, fetchPosting, type Posting } from '../data/jobs';
 import { updateResume, useFeedbacks, useResumes, createResume, setBaseResume, deleteResume } from '../data/resumes';
 import { useAlerts, dismissAlertToday, markAlertRead } from '../data/notices';
@@ -608,16 +609,21 @@ function plain(text: string): string {
 export function AlertHost() {
   const { user } = useSession();
   const { palette } = useTheme();
-  const alerts = useAlerts().filter((popup) => popup.isActive);
+  const seen = useSeenAlerts(user?.uid ?? '');
+  const alerts = visibleAlerts(useAlerts());
   const [hidden, setHidden] = useState<string[]>([]);
-  const queue = alerts.filter((popup) => !hidden.includes(popup.id));
+  // 이 기기에서 이미 확인한 알림은 다시 띄우지 않는다 — 종 아이콘(알림 목록)에서 다시 볼 수 있다
+  const queue = alerts.filter((popup) => !hidden.includes(popup.id) && !seen.has(popup.id));
   const current = queue[0];
   if (!user) return null;
 
   const close = (dismissToday: boolean) => {
     if (!current) return;
     if (dismissToday) void dismissAlertToday(current.id, todayKey());
-    else markAlertRead(current.id);
+    else {
+      markAlertRead(current.id);
+      if (user) markAlertSeen(user.uid, current.id);
+    }
     setHidden((prev) => [...prev, current.id]);
   };
 
@@ -644,6 +650,77 @@ export function AlertHost() {
         </View>
       </View>
     </Modal>
+  );
+}
+
+/** 종 아이콘에서 여는 알림 목록 — 확인한 알림 팝업도 다시 볼 수 있다 */
+export function AlertsPage() {
+  const { user } = useSession();
+  const { palette } = useTheme();
+  const seen = useSeenAlerts(user?.uid ?? '');
+  const alerts = [...visibleAlerts(useAlerts())].sort(
+    (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
+  );
+  const [openId, setOpenId] = useState<string | null>(null);
+  const toggle = (id: string) => {
+    setOpenId((prev) => (prev === id ? null : id));
+    if (user && !seen.has(id)) {
+      markAlertSeen(user.uid, id);
+      markAlertRead(id);
+    }
+  };
+  return (
+    <Screen title="알림" onRefresh={refreshBootstrap}>
+      {alerts.length === 0 ? <Card><EmptyState icon="notifications-none" text="지금 받은 알림이 없습니다." /></Card> : null}
+      {alerts.map((popup) => {
+        const unread = !seen.has(popup.id);
+        const open = openId === popup.id;
+        return (
+          <Card key={popup.id} onPress={() => toggle(popup.id)} style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: unread ? palette.error : 'transparent' }} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <T variant="subtitle" numberOfLines={open ? undefined : 1} style={{ fontWeight: unread ? '700' : '500' }}>{popup.title}</T>
+                <T variant="caption" tone="secondary">
+                  {[popup.authorName, dateOf(popup.createdAt)].filter(Boolean).join(' · ')}
+                </T>
+              </View>
+              <MaterialIcons name={open ? 'expand-less' : 'expand-more'} size={22} color={palette.textSecondary} />
+            </View>
+            {open ? (
+              <View style={{ gap: 10, paddingLeft: 18 }}>
+                <T style={{ lineHeight: 22 }}>{popup.content}</T>
+                {popup.linkUrl ? <Btn label="링크 열기" icon="open-in-new" tone="ghost" onPress={() => void Linking.openURL(popup.linkUrl ?? '')} /> : null}
+              </View>
+            ) : null}
+          </Card>
+        );
+      })}
+    </Screen>
+  );
+}
+
+/** 대시보드 위의 종 — 안 읽은 알림 수를 빨간 점으로 */
+export function AlertBell() {
+  const { user } = useSession();
+  const { palette } = useTheme();
+  const seen = useSeenAlerts(user?.uid ?? '');
+  const unread = visibleAlerts(useAlerts()).filter((popup) => !seen.has(popup.id)).length;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={unread > 0 ? `알림 ${unread}개 안 읽음` : '알림'}
+      hitSlop={8}
+      onPress={() => router.push('/(student)/alerts' as never)}
+      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? palette.primaryLight : 'transparent' })}
+    >
+      <MaterialIcons name={unread > 0 ? 'notifications-active' : 'notifications-none'} size={24} color={unread > 0 ? palette.primary : palette.textSecondary} />
+      {unread > 0 ? (
+        <View style={{ position: 'absolute', top: 4, right: 3, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: palette.error, alignItems: 'center', justifyContent: 'center' }}>
+          <T variant="label" style={{ color: '#fff', fontSize: 10 }}>{unread > 9 ? '9+' : unread}</T>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 

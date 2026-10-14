@@ -18,6 +18,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Fetch shared web code (lms_react/src) from team repo
+        run: |
+          T="$RUNNER_TEMP/team"
+          git init -q "$T"
+          git -C "$T" remote add origin https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-4th-2Team.git
+          git -C "$T" sparse-checkout set lms_react/src
+          git -C "$T" fetch -q --depth 1 --filter=blob:none origin 77f32ae2c4ce16aecf7ec47b400756a175737544
+          git -C "$T" checkout -q FETCH_HEAD
+          mkdir -p ../lms_react && cp -R "$T/lms_react/src" ../lms_react/
+          ls ../lms_react/src
       - name: Select newest Xcode
         run: |
           XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)

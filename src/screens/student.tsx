@@ -1446,6 +1446,10 @@ export function SettingsPage() {
         value={mode}
         onChange={setMode}
       />
+      <T variant="label" tone="secondary" style={{ marginLeft: 4, marginTop: 8 }}>도움말</T>
+      <ListGroup>
+        <ListItem title="이용 안내 다시 보기" left={<MenuIcon name="help-outline" />} onPress={() => go('/tour?replay=1')} />
+      </ListGroup>
       <T variant="label" tone="secondary" style={{ marginLeft: 4, marginTop: 8 }}>계정</T>
       <ListGroup>
         <ListItem title="비밀번호 변경" left={<MenuIcon name="lock-outline" />} onPress={() => go('/change-password')} />

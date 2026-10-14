@@ -1097,6 +1097,31 @@ function formatLessonDate(key: string): string {
   return date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
 }
 
+/** 카드 밑 적립 · 사용 합계 — 한 장 안에서 세로줄로 나눠 초록 / 빨강으로 구분한다 */
+function MileageTotals({ earned, spent }: { earned: number; spent: number }) {
+  const { palette } = useTheme();
+  const half = (icon: IconName, label: string, value: string, color: string) => (
+    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 14 }}>
+      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: `${color}1f` }}>
+        <MaterialIcons name={icon} size={20} color={color} />
+      </View>
+      <View style={{ flex: 1, gap: 1 }}>
+        <T variant="caption" tone="secondary">{label}</T>
+        <Text style={{ color, fontSize: 17, fontWeight: '700' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+          {value}
+        </Text>
+      </View>
+    </View>
+  );
+  return (
+    <Card style={{ padding: 0, flexDirection: 'row', alignItems: 'stretch', overflow: 'hidden' }}>
+      {half('trending-up', '총 적립', `+${earned.toLocaleString('ko-KR')} P`, palette.success)}
+      <View style={{ width: 1, marginVertical: 12, backgroundColor: palette.border }} />
+      {half('trending-down', '총 사용', `-${spent.toLocaleString('ko-KR')} P`, palette.error)}
+    </Card>
+  );
+}
+
 export function MileagePage() {
   const { user } = useSession();
   const { palette } = useTheme();
@@ -1110,6 +1135,8 @@ export function MileagePage() {
   const cardWidth = landscape ? 420 : Math.min((areaWidth || width - 32), 420);
 
   const card = <MileageCard balance={user?.mileageBalance ?? 0} holderName={user?.displayName} width={cardWidth} />;
+
+  const totals = <MileageTotals earned={earned} spent={spent} />;
 
   const actions = (
     <Card style={{ paddingVertical: 14 }}>
@@ -1158,23 +1185,20 @@ export function MileagePage() {
       <View onLayout={(event) => setAreaWidth(event.nativeEvent.layout.width)}>
         {landscape ? (
           <View style={{ flexDirection: 'row', gap: 24, alignItems: 'flex-start' }}>
-            <View style={{ width: cardWidth, paddingTop: 4 }}>{card}</View>
+            <View style={{ width: cardWidth, paddingTop: 4, gap: 14 }}>
+              {card}
+              {totals}
+            </View>
             <View style={{ flex: 1, gap: 12 }}>
-              <View style={{ flexDirection: 'row', gap: 12 }}>
-                <StatTile icon="add-circle-outline" label="총 적립" value={`+${earned.toLocaleString('ko-KR')} P`} tone="success" />
-                <StatTile icon="remove-circle-outline" label="총 사용" value={`-${spent.toLocaleString('ko-KR')} P`} tone="error" />
-              </View>
               {actions}
               {history}
             </View>
           </View>
         ) : (
           <View style={{ gap: 12 }}>
-            <View style={{ alignItems: 'center', gap: 10, paddingVertical: 4 }}>
+            <View style={{ alignItems: 'center', gap: 14, paddingVertical: 4 }}>
               {card}
-              <T variant="caption" tone="secondary">
-                적립 +{earned.toLocaleString('ko-KR')} · 사용 -{spent.toLocaleString('ko-KR')}
-              </T>
+              <View style={{ width: cardWidth }}>{totals}</View>
             </View>
             {actions}
             {history}

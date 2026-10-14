@@ -2,7 +2,7 @@
 # (새 레포용) lms_mobile 내용을 레포 최상단에 둔 경우. 서명 없는 iOS IPA 를 빌드합니다.
 name: app-build
 on:
-  push:
+  # 수정이 다 끝난 뒤 한 번에 빌드한다 — push 할 때마다 돌지 않게 수동 실행만
   workflow_dispatch:
 jobs:
   build:

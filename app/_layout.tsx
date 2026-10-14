@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { homeHref, SessionProvider, useSession } from '../src/auth/session';
 import { queryClient } from '../src/data/query';
+import { LiveBanner } from '../src/push/LiveBanner';
 import { usePushNotifications } from '../src/push/notifications';
 import { ThemeProvider, useTheme } from '../src/theme/Theme';
 import { light } from '../src/theme/tokens';
@@ -85,5 +86,11 @@ function Gate() {
   }, [user, loading, offline, segments, router]);
 
   if (offline && !user) return <OfflineScreen onRetry={retry} />;
-  return <Stack screenOptions={{ headerShown: false }} />;
+  const live = Boolean(user && !user.mustChangePassword && !loading);
+  return (
+    <>
+      <Stack screenOptions={{ headerShown: false }} />
+      {live ? <LiveBanner /> : null}
+    </>
+  );
 }

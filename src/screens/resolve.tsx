@@ -122,6 +122,7 @@ export function AdminRoute({ parts }: { parts: string[] }): ReactNode {
   if (a === 'people' && b) return <PersonPage uid={b} />;
   if (a === 'counsel') return <CounselPage studentId={b} />;
   if (a === 'quests') return <AdminQuestsPage />;
+  if (a === 'attendance' && b === 'spot') return <AttendanceAdminPage initialTab="spot" />;
   if (a === 'attendance') return <AttendanceAdminPage />;
   // 관리자 자리 확인은 없앴다 — 예전 주소는 불시 점검이 있는 출석 관리로 연다
   if (a === 'presence') return <AttendanceAdminPage />;

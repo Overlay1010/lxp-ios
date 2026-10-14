@@ -35,7 +35,7 @@ import type {
 } from '@web/domain/types';
 
 import { useSession } from '../auth/session';
-import { MileageCard } from '../ui/MileageCard';
+import { CardSkin, Chip as GoldChip } from '../ui/MileageCard';
 import { AlertBell } from './extra';
 import { useIssues, submitAttendanceRequest, cancelAttendanceRequest } from '../data/attendance';
 import { useFormResponses, useFormTasks, markFormResponded, submitFormResponse } from '../data/forms';
@@ -93,6 +93,8 @@ function TopCard({
   sub,
   onPress,
   primary,
+  skin,
+  trailing,
 }: {
   leading: ReactNode;
   eyebrow: string;
@@ -100,20 +102,43 @@ function TopCard({
   sub: string;
   onPress?: () => void;
   primary?: boolean;
+  /** 마일리지 카드와 같은 신용카드 바탕 */
+  skin?: boolean;
+  trailing?: ReactNode;
 }) {
   const { palette } = useTheme();
-  const fg = primary ? '#fff' : undefined;
+  const light = primary || skin;
+  const fg = light ? '#fff' : undefined;
+  const row = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <View style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>{leading}</View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T
+          variant="caption"
+          tone="primary"
+          style={[{ fontWeight: '600' }, light ? { color: 'rgba(255,255,255,0.88)' } : null, skin ? { letterSpacing: 1.2 } : null]}
+          numberOfLines={1}
+        >
+          {eyebrow}
+        </T>
+        <T variant="title" style={fg ? { color: fg } : undefined} numberOfLines={1}>{title}</T>
+        <T variant="caption" tone="secondary" style={light ? { color: 'rgba(255,255,255,0.85)' } : undefined} numberOfLines={1}>{sub}</T>
+      </View>
+      {trailing}
+      {onPress ? <MaterialIcons name="chevron-right" size={22} color={light ? 'rgba(255,255,255,0.85)' : palette.textHint} /> : null}
+    </View>
+  );
+  // 신용카드 바탕 — 크기(패딩 · 높이)는 일반 상단 카드와 똑같이 맞춘다
+  if (skin) {
+    return (
+      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1 })}>
+        <CardSkin style={{ padding: 16, borderWidth: 0 }}>{row}</CardSkin>
+      </Pressable>
+    );
+  }
   return (
     <Card onPress={onPress} style={primary ? { backgroundColor: palette.primary, borderColor: palette.primary } : undefined}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <View style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>{leading}</View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <T variant="caption" tone="primary" style={[{ fontWeight: '600' }, primary ? { color: 'rgba(255,255,255,0.88)' } : null]} numberOfLines={1}>{eyebrow}</T>
-          <T variant="title" style={fg ? { color: fg } : undefined} numberOfLines={1}>{title}</T>
-          <T variant="caption" tone="secondary" style={primary ? { color: 'rgba(255,255,255,0.85)' } : undefined} numberOfLines={1}>{sub}</T>
-        </View>
-        {onPress ? <MaterialIcons name="chevron-right" size={22} color={primary ? 'rgba(255,255,255,0.85)' : palette.textHint} /> : null}
-      </View>
+      {row}
     </Card>
   );
 }
@@ -123,6 +148,16 @@ function IconCircle({ name, primary }: { name: IconName; primary?: boolean }) {
   return (
     <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: primary ? 'rgba(255,255,255,0.18)' : palette.primaryLight }}>
       <MaterialIcons name={name} size={26} color={primary ? '#fff' : palette.primary} />
+    </View>
+  );
+}
+
+/** 카드 바탕 위에 올리는 이름 첫 글자 동그라미 */
+function CardAvatar({ name }: { name?: string }) {
+  const initial = (name ?? '').trim().slice(0, 1);
+  return (
+    <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)' }}>
+      {initial ? <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800' }}>{initial}</Text> : <MaterialIcons name="person" size={28} color="#fff" />}
     </View>
   );
 }
@@ -184,7 +219,8 @@ export function DashboardPage() {
       footer={<Fab icon="smart-toy" label="챗봇" onPress={() => go('/(student)/chat')} />}
     >
       <TopCard
-        leading={<Avatar name={user?.displayName} />}
+        skin
+        leading={<CardAvatar name={user?.displayName} />}
         eyebrow={user?.cohortName || '기수 없음'}
         title={`${user?.displayName ?? ''}님`}
         sub={greeting}
@@ -1080,18 +1116,19 @@ function formatLessonDate(key: string): string {
 export function MileagePage() {
   const { user } = useSession();
   const { palette } = useTheme();
-  const { width } = useWindowDimensions();
   const tx = useTransactions(user?.uid);
   const earned = tx.filter((row) => row.amount > 0).reduce((sum, row) => sum + row.amount, 0);
   const spent = tx.filter((row) => row.amount < 0).reduce((sum, row) => sum - row.amount, 0);
   return (
     <Screen title="마일리지" back={false} onRefresh={refreshBootstrap}>
-      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 4 }}>
-        <MileageCard balance={user?.mileageBalance ?? 0} holderName={user?.displayName} width={Math.min(width - 32, 420)} />
-        <T variant="caption" tone="secondary">
-          적립 +{earned.toLocaleString('ko-KR')} · 사용 -{spent.toLocaleString('ko-KR')}
-        </T>
-      </View>
+      <TopCard
+        skin
+        leading={<GoldChip />}
+        eyebrow="PLAYDATA MILEAGE"
+        title={`${(user?.mileageBalance ?? 0).toLocaleString('ko-KR')} P`}
+        sub={`적립 +${earned.toLocaleString('ko-KR')} · 사용 -${spent.toLocaleString('ko-KR')}`}
+        trailing={<MaterialIcons name="contactless" size={22} color="rgba(255,255,255,0.8)" />}
+      />
 
       <Card style={{ paddingVertical: 14 }}>
         <View style={{ flexDirection: 'row' }}>

@@ -1,5 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 /**
@@ -92,8 +93,40 @@ export function MileageCard({ balance, holderName, width }: { balance: number; h
   );
 }
 
+/**
+ * 신용카드 바탕만 따로 — 대시보드 · 마일리지 상단 카드처럼 크기는 다른 카드와 똑같이 두고
+ * 남색 그라데이션 · 동심원 결 · PLAYDATA 워터마크만 입힌다. 안의 글씨는 흰색으로 쓴다.
+ */
+export function CardSkin({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const rings = Array.from({ length: 12 }, (_, i) => (i + 1) * 24);
+  return (
+    <View style={[{ borderRadius: 16, overflow: 'hidden', backgroundColor: END }, style]}>
+      <Svg width="100%" height="100%" style={{ position: 'absolute', top: 0, left: 0 }}>
+        <Defs>
+          <LinearGradient id="skinBg" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={START} />
+            <Stop offset="0.55" stopColor={END} />
+            <Stop offset="1" stopColor={END} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width="100%" height="100%" fill="url(#skinBg)" />
+        {rings.map((r) => (
+          <Circle key={r} cx="78%" cy={10} r={r} stroke="rgba(255,255,255,0.04)" strokeWidth={1} fill="none" />
+        ))}
+      </Svg>
+      <Text
+        style={{ position: 'absolute', right: -4, bottom: -12, fontSize: 52, fontWeight: '800', color: 'rgba(255,255,255,0.05)', transform: [{ rotate: '-12deg' }] }}
+        numberOfLines={1}
+      >
+        PLAYDATA
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 /** 금색 IC 칩 — 안쪽 가로선이 접점 */
-function Chip() {
+export function Chip() {
   return (
     <Svg width={40} height={30}>
       <Defs>

@@ -448,24 +448,28 @@ export function StatTile({
   value,
   tone = 'primary',
   onPress,
+  centered,
 }: {
   icon: IconName;
   label: string;
   value: string;
   tone?: Tone | string;
   onPress?: () => void;
+  /** 칸이 크게 늘어날 때(아이패드 대시보드) 내용을 칸 정가운데에 둔다 */
+  centered?: boolean;
 }) {
   const { palette } = useTheme();
   const color = toneColor(palette, tone);
+  const middle = centered ? ({ textAlign: 'center' } as const) : null;
   return (
     <View style={styles.fill}>
-      <Card onPress={onPress} style={{ gap: 10, flex: 1 }}>
+      <Card onPress={onPress} style={[{ gap: 10, flex: 1 }, centered ? { alignItems: 'center', justifyContent: 'center' } : null]}>
         <View style={[styles.iconBox, { backgroundColor: soft(color) }]}>
           <MaterialIcons name={icon} size={20} color={color} />
         </View>
-        <View style={{ gap: 2 }}>
-          <T variant="caption" tone="secondary" numberOfLines={2}>{label}</T>
-          <Text style={[typography.title, { color: palette.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        <View style={[{ gap: 2 }, centered ? { alignItems: 'center' } : null]}>
+          <T variant="caption" tone="secondary" numberOfLines={2} style={middle}>{label}</T>
+          <Text style={[typography.title, { color: palette.text }, middle]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
             {value}
           </Text>
         </View>

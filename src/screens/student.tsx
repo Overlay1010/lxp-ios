@@ -215,6 +215,7 @@ export function DashboardPage() {
           label="오늘 출결"
           value={status ? AttendanceLabels[status] ?? status : '기록 없음'}
           tone={statusTone}
+          centered={wideRow}
           onPress={() => go('/(student)/attendance')}
         />
       </View>

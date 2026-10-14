@@ -1130,9 +1130,7 @@ export function MileagePage() {
   const tx = useTransactions(user?.uid);
   const earned = tx.filter((row) => row.amount > 0).reduce((sum, row) => sum + row.amount, 0);
   const spent = tx.filter((row) => row.amount < 0).reduce((sum, row) => sum - row.amount, 0);
-  // 아이패드 가로처럼 넓으면 카드는 왼쪽에 두고 나머지(합계 · 바로가기 · 내역)는 오른쪽으로
-  const landscape = areaWidth >= 1000;
-  const cardWidth = landscape ? 420 : Math.min((areaWidth || width - 32), 420);
+  const cardWidth = Math.min(areaWidth || width - 32, 420);
 
   const card = <MileageCard balance={user?.mileageBalance ?? 0} holderName={user?.displayName} width={cardWidth} />;
 
@@ -1182,28 +1180,13 @@ export function MileagePage() {
 
   return (
     <Screen title="마일리지" back={false} onRefresh={refreshBootstrap}>
-      <View onLayout={(event) => setAreaWidth(event.nativeEvent.layout.width)}>
-        {landscape ? (
-          <View style={{ flexDirection: 'row', gap: 24, alignItems: 'flex-start' }}>
-            <View style={{ width: cardWidth, paddingTop: 4, gap: 14 }}>
-              {card}
-              {totals}
-            </View>
-            <View style={{ flex: 1, gap: 12 }}>
-              {actions}
-              {history}
-            </View>
-          </View>
-        ) : (
-          <View style={{ gap: 12 }}>
-            <View style={{ alignItems: 'center', gap: 14, paddingVertical: 4 }}>
-              {card}
-              <View style={{ width: cardWidth }}>{totals}</View>
-            </View>
-            {actions}
-            {history}
-          </View>
-        )}
+      <View onLayout={(event) => setAreaWidth(event.nativeEvent.layout.width)} style={{ gap: 12 }}>
+        <View style={{ alignItems: 'center', gap: 14, paddingVertical: 4 }}>
+          {card}
+          <View style={{ width: cardWidth }}>{totals}</View>
+        </View>
+        {actions}
+        {history}
       </View>
     </Screen>
   );

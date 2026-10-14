@@ -561,7 +561,7 @@ const instructor: Manual = {
           where: '메뉴 → 「이력서관리」',
           steps: [
             '학생 이력서가 「제목 / 작성자 · 상태」로 나옵니다.',
-            '이력서를 누르면 기본 정보부터 자기소개서까지 전체 내용이 열립니다.',
+            '이력서를 누르면 기본 정보부터 자기소개서까지 전체 내용이 읽기 전용으로 열립니다. 학생 이력서가 실수로 바뀌지 않게 앱에서는 고칠 수 없습니다.',
             '「PDF로 공유」로 PDF 를 만들어 보낼 수 있습니다.',
           ],
           pc: '피드백 작성과 승인은 PC 웹에서 합니다.',
@@ -805,7 +805,7 @@ const admin: Manual = {
         {
           title: '이력서',
           where: '메뉴 → 「이력서」',
-          body: '전체 학생 이력서가 「제목 / 작성자 · 상태」로 나옵니다. 누르면 전체 내용이 열리고 「PDF로 공유」로 내보낼 수 있습니다.',
+          body: '전체 학생 이력서가 「제목 / 작성자 · 상태」로 나옵니다. 누르면 전체 내용이 읽기 전용으로 열리고(앱에서는 고칠 수 없음) 「PDF로 공유」로 내보낼 수 있습니다.',
           pc: '피드백 작성과 승인은 PC 웹에서 합니다.',
         },
       ],
@@ -1003,7 +1003,7 @@ export const SHOT_BY_BLOCK: Record<ManualRole, Record<string, { keys: string[]; 
     '화면 구성': { keys: ['in-drawer'] },
     '날짜 · 교시 고르기': { keys: ['in-presence'] },
     '좌석 배치도 · 보류 · 호명 순서': { keys: ['in-presence-pad'], wide: true },
-    '이력서 보기': { keys: ['in-resumes'] },
+    '이력서 보기': { keys: ['in-resumes', 'in-resume-view'] },
     '공지 쓰기': { keys: ['in-board'] },
     '평가 만들기': { keys: ['in-exam-new'] },
     공개하기: { keys: ['in-exam-detail'] },

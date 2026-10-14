@@ -572,6 +572,106 @@ export function ResumeEditPage({ id }: { id: string }) {
   );
 }
 
+/**
+ * 관리자 · 강사가 학생 이력서를 볼 때 — 읽기 전용.
+ * 예전엔 학생용 편집 화면을 그대로 열어, 글자를 건드리면 학생 이력서에 자동 저장되고 삭제 · 기본 지정 버튼도 보였다.
+ */
+export function ResumeViewPage({ id }: { id: string }) {
+  const { palette } = useTheme();
+  const resume = useResumes().find((row) => row.id === id);
+  const feedbacks = useFeedbacks(id);
+  if (!resume) return <Screen title="이력서" empty emptyText="이력서를 찾지 못했습니다." />;
+  const c = resume.content;
+  const period = (a?: string, b?: string) => [a, b].filter(Boolean).join(' ~ ');
+  const line = (...parts: (string | undefined)[]) => parts.map((part) => part?.trim()).filter(Boolean).join(' · ');
+  const all: { title: string; rows: { head: string; sub?: string; body?: string }[] }[] = [
+    { title: '경력', rows: c.experience.map((r) => ({ head: line(r.company, r.role), sub: period(r.startDate, r.isCurrent ? '재직 중' : r.endDate), body: r.description })) },
+    { title: '학력', rows: c.education.map((r) => ({ head: line(r.school, r.major), sub: line(period(r.startDate, r.endDate), r.status) })) },
+    { title: '프로젝트', rows: c.projects.map((r) => ({ head: line(r.name, r.role), sub: line(period(r.startDate, r.endDate), r.techStack), body: [r.description, r.url].filter(Boolean).join('\n') })) },
+    { title: '자격증', rows: c.certifications.map((r) => ({ head: r.name, sub: line(r.issuer, r.acquiredDate) })) },
+    { title: '수상', rows: c.awards.map((r) => ({ head: r.name, sub: line(r.organization, r.date), body: r.description })) },
+    { title: '교육 이력', rows: c.trainingExperience.map((r) => ({ head: line(r.course, r.organization), sub: period(r.startDate, r.endDate), body: r.description })) },
+    { title: '기타 활동', rows: c.otherActivities.map((r) => ({ head: r.name, sub: period(r.startDate, r.endDate), body: r.description })) },
+  ];
+  const items = all.filter((section) => section.rows.some((row) => row.head || row.body));
+  const intro = c.companyQuestions?.length
+    ? c.companyQuestions.map((q) => ({ label: q.question, body: q.answer }))
+    : INTRO_FIELDS.map((f) => ({ label: f.label, body: c.selfIntroduction[f.key]?.body ?? '' }));
+  const contact = line(c.basicInfo.name, c.basicInfo.birthDate, c.basicInfo.phone, c.basicInfo.email);
+  const links = [c.basicInfo.githubUrl, c.basicInfo.blogUrl].filter(Boolean);
+
+  return (
+    <Screen title="이력서 보기">
+      <Card style={{ gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <T variant="title" style={{ flex: 1 }}>{resume.title}</T>
+          <Badge label={ResumeStatusLabels[resume.status] ?? '작성 중'} tone={resume.status === 'approved' ? 'success' : resume.status === 'feedbackRequested' ? 'warning' : 'neutral'} />
+        </View>
+        <T variant="caption" tone="secondary">
+          {line(resume.userDisplayName, resume.isBaseResume ? '기본 이력서' : undefined, resume.updatedAt ? `수정 ${new Date(resume.updatedAt).toLocaleDateString('ko-KR')}` : undefined)}
+        </T>
+      </Card>
+      <View style={{ flexDirection: 'row', gap: 8, padding: 12, borderRadius: 12, backgroundColor: palette.primaryLight }}>
+        <MaterialIcons name="visibility" size={18} color={palette.primary} />
+        <T variant="caption" style={{ flex: 1, color: palette.primary }}>읽기 전용입니다. 피드백 작성 · 승인은 PC 웹에서 할 수 있습니다.</T>
+      </View>
+
+      {contact || links.length ? (
+        <Card style={{ gap: 4 }}>
+          <T variant="label" tone="secondary">기본 정보</T>
+          {contact ? <T>{contact}</T> : null}
+          {links.map((url) => (
+            <Pressable key={url} onPress={() => void Linking.openURL(url)}>
+              <T tone="primary" numberOfLines={1}>{url}</T>
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
+      {c.coreCompetencies?.text?.trim() ? (
+        <Card style={{ gap: 4 }}>
+          <T variant="label" tone="secondary">핵심 역량</T>
+          <T>{c.coreCompetencies.text}</T>
+        </Card>
+      ) : null}
+      {c.techStack.length ? (
+        <Card style={{ gap: 8 }}>
+          <T variant="label" tone="secondary">기술 스택</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {c.techStack.map((t) => <Badge key={t.id ?? t.name} label={t.level ? `${t.name} · ${t.level}` : t.name} tone="primary" />)}
+          </View>
+        </Card>
+      ) : null}
+      {items.map((section) => (
+        <Card key={section.title} style={{ gap: 10 }}>
+          <T variant="label" tone="secondary">{section.title}</T>
+          {section.rows.map((row, index) => (
+            <View key={`${section.title}-${index}`} style={{ gap: 2 }}>
+              {row.head ? <T variant="subtitle">{row.head}</T> : null}
+              {row.sub ? <T variant="caption" tone="secondary">{row.sub}</T> : null}
+              {row.body?.trim() ? <T style={{ marginTop: 2 }}>{row.body}</T> : null}
+            </View>
+          ))}
+        </Card>
+      ))}
+      {intro.some((q) => q.body.trim()) ? (
+        <Card style={{ gap: 12 }}>
+          <T variant="label" tone="secondary">자기소개서</T>
+          {intro.filter((q) => q.body.trim()).map((q) => (
+            <View key={q.label} style={{ gap: 4 }}>
+              <T variant="subtitle">{q.label}</T>
+              <T>{q.body}</T>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+
+      <Btn label="PDF로 공유" icon="ios-share" tone="ghost" onPress={() => void printResume(resume)} />
+      {feedbacks.length > 0 ? <Muted>강사 피드백</Muted> : null}
+      {feedbacks.map((row) => <Row key={row.id} title={row.authorName} subtitle={row.content} />)}
+    </Screen>
+  );
+}
+
 function esc(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
 }

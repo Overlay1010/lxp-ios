@@ -27,28 +27,23 @@ const raw = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-let refreshFlight: { revision: number; promise: Promise<string> } | null = null;
+let refreshFlight: Promise<string> | null = null;
 
 async function requestAccess(): Promise<string> {
-  const { refresh, revision } = useSessionStore.getState();
+  const refresh = useSessionStore.getState().refresh;
   if (!refresh) throw new Error('no refresh token');
   const { data } = await raw.post<{ access: string; refresh?: string }>('/token/refresh', { refresh });
-  const latest = useSessionStore.getState();
-  if (latest.revision !== revision || latest.refresh !== refresh) throw new Error('stale refresh response');
   useSessionStore.getState().setTokens(data.access, data.refresh ?? refresh);
   return data.access;
 }
 
 export function refreshAccess(): Promise<string> {
-  const revision = useSessionStore.getState().revision;
-  if (!refreshFlight || refreshFlight.revision !== revision) {
-    const flight = { revision, promise: requestAccess() };
-    refreshFlight = flight;
-    void flight.promise.finally(() => {
-      if (refreshFlight === flight) refreshFlight = null;
-    }).catch(() => undefined);
+  if (!refreshFlight) {
+    refreshFlight = requestAccess().finally(() => {
+      refreshFlight = null;
+    });
   }
-  return refreshFlight.promise;
+  return refreshFlight;
 }
 
 http.interceptors.request.use((config) => {
@@ -67,14 +62,13 @@ http.interceptors.response.use(
     if (!original || error.response?.status !== 401 || original._retry) throw error;
     if (original.url?.includes('/token/refresh') || original.url?.includes('/login')) throw error;
     original._retry = true;
-    const revision = useSessionStore.getState().revision;
     try {
       const access = await refreshAccess();
       original.headers = original.headers ?? {};
       original.headers.Authorization = `Bearer ${access}`;
       return http(original);
     } catch (refreshError) {
-      if (isAuthRejection(refreshError) && useSessionStore.getState().revision === revision) useSessionStore.getState().clear();
+      if (isAuthRejection(refreshError)) useSessionStore.getState().clear();
       throw refreshError;
     }
   },

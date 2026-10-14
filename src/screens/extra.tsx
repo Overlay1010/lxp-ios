@@ -117,10 +117,10 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
         accessibilityRole="button"
         accessibilityLabel={`${resume.title} 열기`}
         onPress={() => openResume(resume.id)}
-        style={({ pressed }) => ({ padding: 16, gap: 10, opacity: pressed ? 0.85 : 1 })}
+        style={({ pressed }) => ({ paddingHorizontal: 20, paddingVertical: 18, gap: 14, opacity: pressed ? 0.85 : 1 })}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-          <View style={{ flex: 1, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+          <View style={{ flex: 1, gap: 6 }}>
             {isBase ? (
               <T variant="label" tone="primary">기본 이력서</T>
             ) : null}
@@ -138,8 +138,8 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
             accessibilityLabel={`맞춤 이력서 ${tailored.length}개 ${open ? '접기' : '펼치기'}`}
             onPress={() => setOpen((prev) => !prev)}
             style={({ pressed }) => ({
-              minHeight: 46,
-              paddingHorizontal: 16,
+              minHeight: 52,
+              paddingHorizontal: 20,
               flexDirection: 'row',
               alignItems: 'center',
               gap: 6,
@@ -151,7 +151,7 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
             <MaterialIcons name={open ? 'expand-less' : 'expand-more'} size={22} color={palette.textSecondary} />
           </Pressable>
           {open ? (
-            <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
+            <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 10 }}>
               {tailored.map((child) => (
                 <Pressable
                   key={child.id}
@@ -159,8 +159,9 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
                   accessibilityLabel={`${child.title} 열기`}
                   onPress={() => openResume(child.id)}
                   style={({ pressed }) => ({
-                    padding: 12,
-                    gap: 8,
+                    paddingHorizontal: 16,
+                    paddingVertical: 14,
+                    gap: 10,
                     borderRadius: 12,
                     backgroundColor: palette.surfaceVariant,
                     opacity: pressed ? 0.85 : 1,
@@ -185,12 +186,10 @@ function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boo
 function MyResumeList() {
   const { user } = useSession();
   const { palette } = useTheme();
-  const { width } = useWindowDimensions();
   const all = useResumes().filter((resume) => resume.userId === user?.uid);
   const resumes = withoutPromotedWorkCopies(all.filter((resume) => !isApplyCopy(resume)));
   const base = resumes.find((resume) => resume.isBaseResume) ?? resumes.find((resume) => !isTailored(resume)) ?? resumes[0];
   const grouped = groupResumes(resumes, base);
-  const wide = width >= 700;
   const cards = [
     ...(base ? [{ resume: base, children: grouped.baseTailored, isBase: true }] : []),
     ...grouped.rows.map((row) => ({ ...row, isBase: false })),
@@ -211,11 +210,9 @@ function MyResumeList() {
           <Btn label="새 이력서 만들기" icon="add" onPress={() => router.push('/(student)/resume/new' as never)} />
         </Card>
       ) : null}
-      <View style={wide ? { flexDirection: 'row', flexWrap: 'wrap', gap: 12 } : { gap: 12 }}>
+      <View style={{ gap: 16 }}>
         {cards.map((row) => (
-          <View key={row.resume.id} style={wide ? { flexBasis: '48%', flexGrow: 1 } : undefined}>
-            <ResumeCard resume={row.resume} isBase={row.isBase} tailored={row.children} />
-          </View>
+          <ResumeCard key={row.resume.id} resume={row.resume} isBase={row.isBase} tailored={row.children} />
         ))}
       </View>
     </Screen>

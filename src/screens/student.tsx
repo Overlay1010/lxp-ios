@@ -1100,23 +1100,20 @@ function formatLessonDate(key: string): string {
 /** 카드 밑 적립 · 사용 합계 — 한 장 안에서 세로줄로 나눠 초록 / 빨강으로 구분한다 */
 function MileageTotals({ earned, spent }: { earned: number; spent: number }) {
   const { palette } = useTheme();
+  // 한 줄짜리 얇은 칸 — 아이콘 · 이름 · 값을 가로로 붙여 위아래 높이를 줄였다
   const half = (icon: IconName, label: string, value: string, color: string) => (
-    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 14 }}>
-      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: `${color}1f` }}>
-        <MaterialIcons name={icon} size={20} color={color} />
-      </View>
-      <View style={{ flex: 1, gap: 1 }}>
-        <T variant="caption" tone="secondary">{label}</T>
-        <Text style={{ color, fontSize: 17, fontWeight: '700' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-          {value}
-        </Text>
-      </View>
+    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 9, paddingHorizontal: 12 }}>
+      <MaterialIcons name={icon} size={16} color={color} />
+      <T variant="caption" tone="secondary">{label}</T>
+      <Text style={{ flex: 1, textAlign: 'right', color, fontSize: 15, fontWeight: '700' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        {value}
+      </Text>
     </View>
   );
   return (
     <Card style={{ padding: 0, flexDirection: 'row', alignItems: 'stretch', overflow: 'hidden' }}>
       {half('trending-up', '총 적립', `+${earned.toLocaleString('ko-KR')} P`, palette.success)}
-      <View style={{ width: 1, marginVertical: 12, backgroundColor: palette.border }} />
+      <View style={{ width: 1, marginVertical: 8, backgroundColor: palette.border }} />
       {half('trending-down', '총 사용', `-${spent.toLocaleString('ko-KR')} P`, palette.error)}
     </Card>
   );

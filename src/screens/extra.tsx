@@ -2,9 +2,9 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Children, useEffect, useState, type ReactNode } from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { formatPostingText, type PostingBlock } from '@web/features/jobs/postingText';
 import { COMMON_QUESTIONS } from '@web/features/jobApply/companyQuestions';
 import { ResumeStatusLabels } from '@web/domain/constants';
@@ -12,10 +12,10 @@ import type { Resume, ResumeContent } from '@web/domain/types';
 
 import { useSession } from '../auth/session';
 import { featuredPostings, fetchApplyLink, fetchPosting, type Posting } from '../data/jobs';
-import { requestReview, updateResume, useFeedbacks, useResumes, createResume, setBaseResume, deleteResume } from '../data/resumes';
+import { updateResume, useFeedbacks, useResumes, createResume, setBaseResume, deleteResume } from '../data/resumes';
 import { useAlerts, dismissAlertToday, markAlertRead } from '../data/notices';
-import { Btn, Card, Field, Muted, Row, Screen, T, goBack, todayKey } from '../ui/kit';
-import { confirmAction } from '../ui/form';
+import { Btn, Card, Chip, Field, Muted, Row, Screen, T, goBack, todayKey } from '../ui/kit';
+import { ChipRow, confirmAction } from '../ui/form';
 import { useTheme } from '../theme/Theme';
 import { elevation } from '../theme/tokens';
 
@@ -64,67 +64,264 @@ export function ResumeListPage({ canApprove = false }: { canApprove?: boolean })
   );
 }
 
+type IntroKey = keyof ResumeContent['selfIntroduction'];
+
+const INTRO_FIELDS: { key: IntroKey; label: string }[] = [
+  { key: 'growth', label: '성장 과정' },
+  { key: 'motivation', label: '지원 동기' },
+  { key: 'intro', label: '자기소개' },
+  { key: 'challenge', label: '도전 경험' },
+  { key: 'strengthsWeaknesses', label: '성격의 장단점' },
+  { key: 'aspiration', label: '입사 후 포부' },
+];
+
+const EDU_STATUS = [
+  { key: '졸업', label: '졸업' },
+  { key: '재학', label: '재학' },
+  { key: '수료', label: '수료' },
+];
+
+function newId(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** 넓은 화면(아이패드)에서는 칸을 두 줄로 나란히 놓는다 */
+function Pair({ wide, children }: { wide: boolean; children: ReactNode }) {
+  if (!wide) return <View style={{ gap: 12 }}>{children}</View>;
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{Children.map(children, (child) => <View style={{ flexBasis: '48%', flexGrow: 1 }}>{child}</View>)}</View>;
+}
+
+function SectionCard({ title, onAdd, children }: { title: string; onAdd?: () => void; children: ReactNode }) {
+  return (
+    <Card style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <T variant="subtitle">{title}</T>
+        {onAdd ? (
+          <View style={{ minWidth: 92 }}>
+            <Btn label="추가" icon="add" tone="soft" onPress={onAdd} />
+          </View>
+        ) : null}
+      </View>
+      {children}
+    </Card>
+  );
+}
+
+function ItemBox({ onRemove, children }: { onRemove: () => void; children: ReactNode }) {
+  const { palette } = useTheme();
+  return (
+    <View style={{ gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surfaceVariant }}>
+      {children}
+      <Pressable accessibilityRole="button" accessibilityLabel="이 항목 삭제" onPress={onRemove} style={{ alignSelf: 'flex-end', paddingVertical: 6, paddingHorizontal: 4 }}>
+        <T variant="caption" tone="error">이 항목 삭제</T>
+      </Pressable>
+    </View>
+  );
+}
+
 export function ResumeEditPage({ id }: { id: string }) {
   const { user } = useSession();
-  const existing = useResumes().find((resume) => resume.id === id);
-  const [title, setTitle] = useState(existing?.title ?? '새 이력서');
-  const [name, setName] = useState(existing?.content.basicInfo.name ?? user?.displayName ?? '');
-  const [phone, setPhone] = useState(existing?.content.basicInfo.phone ?? '');
-  const [growth, setGrowth] = useState(existing?.content.selfIntroduction.growth.body ?? '');
-  const [motivation, setMotivation] = useState(existing?.content.selfIntroduction.motivation.body ?? '');
-  const [message, setMessage] = useState('');
-  const mine = useResumes().filter((resume) => resume.userId === user?.uid);
+  const { width } = useWindowDimensions();
+  const wide = width >= 700;
+  const resumes = useResumes();
+  const existing = resumes.find((resume) => resume.id === id);
+  const mine = resumes.filter((resume) => resume.userId === user?.uid);
   const feedbacks = useFeedbacks(existing?.id ?? '');
-  const [review, setReview] = useState('');
+  const [title, setTitle] = useState(existing?.title ?? '새 이력서');
+  const [draft, setDraft] = useState<ResumeContent>(() => existing?.content ?? emptyContent(user?.displayName ?? ''));
+  const [tech, setTech] = useState('');
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  function content(): ResumeContent {
-    const base = existing?.content ?? emptyContent(name);
-    return {
-      ...base,
-      basicInfo: { ...base.basicInfo, name, phone },
-      selfIntroduction: { ...base.selfIntroduction, growth: section(growth), motivation: section(motivation) },
-    };
+  // 처음 열 때 아직 목록이 안 와 있었으면, 도착한 내용으로 채운다
+  const [loadedId, setLoadedId] = useState(existing?.id ?? '');
+  useEffect(() => {
+    if (existing && loadedId !== existing.id) {
+      setLoadedId(existing.id);
+      setTitle(existing.title);
+      setDraft(existing.content);
+    }
+  }, [existing, loadedId]);
+
+  const patch = (change: Partial<ResumeContent>) => setDraft((prev) => ({ ...prev, ...change }));
+  const basic = (key: keyof ResumeContent['basicInfo'], value: string) => patch({ basicInfo: { ...draft.basicInfo, [key]: value } });
+  const intro = (key: IntroKey, body: string) =>
+    patch({ selfIntroduction: { ...draft.selfIntroduction, [key]: { ...(draft.selfIntroduction[key] ?? section('')), body } } });
+  function editList<K extends 'experience' | 'education' | 'projects'>(key: K, index: number, change: Partial<ResumeContent[K][number]>) {
+    patch({ [key]: draft[key].map((row, i) => (i === index ? { ...row, ...change } : row)) } as Partial<ResumeContent>);
+  }
+  function removeFrom<K extends 'experience' | 'education' | 'projects' | 'techStack'>(key: K, index: number) {
+    patch({ [key]: draft[key].filter((_, i) => i !== index) } as Partial<ResumeContent>);
   }
 
+  const save = () => {
+    if (!user || saving) return;
+    setSaving(true);
+    setMessage('');
+    const job = existing
+      ? updateResume(existing.id, { title, content: draft })
+      : createResume(
+          { title, content: draft, userId: user.uid, userDisplayName: user.displayName, status: 'draft', sections: {}, isBaseResume: false, feedbackCount: 0, lastSeenFeedbackCount: 0, readFeedbackIds: [], revisionCount: 0 } as Omit<Resume, 'id' | 'updatedAt'>,
+          user.cohortId,
+        ).then(() => undefined);
+    void job
+      .then(() => setMessage(`저장했습니다 · ${new Date().toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}`))
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : '저장하지 못했습니다.'))
+      .finally(() => setSaving(false));
+  };
+
   return (
-    <Screen title="이력서 편집">
-      <Field label="제목" value={title} onChangeText={setTitle} />
-      <Field label="이름" value={name} onChangeText={setName} />
-      <Field label="전화" value={phone} onChangeText={setPhone} />
-      <Field label="성장 과정" value={growth} onChangeText={setGrowth} multiline />
-      <Field label="지원 동기" value={motivation} onChangeText={setMotivation} multiline />
-      {message ? <T tone="secondary">{message}</T> : null}
-      <Btn label="저장" onPress={() => {
-        if (!user) return;
-        const patch = { title, content: content(), userId: user.uid, userDisplayName: user.displayName, status: 'draft' as const, sections: {}, isBaseResume: false, feedbackCount: 0, lastSeenFeedbackCount: 0, readFeedbackIds: [], revisionCount: 0 };
-        const job = existing
-          ? updateResume(existing.id, patch)
-          : createResume(patch, user.cohortId).then(() => undefined);
-        void job.then(() => setMessage('저장했습니다.')).catch((error: unknown) => setMessage(error instanceof Error ? error.message : '실패'));
-      }} />
+    <Screen
+      title="이력서 편집"
+      footer={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 18 }}>
+          <T variant="caption" tone="secondary" style={{ flex: 1 }} numberOfLines={2}>{message || (existing ? ResumeStatusLabels[existing.status] ?? '작성 중' : '아직 저장하지 않았어요')}</T>
+          <View style={{ minWidth: 120 }}>
+            <Btn label={saving ? '저장 중…' : '저장'} icon="save" disabled={saving} onPress={save} />
+          </View>
+        </View>
+      }
+    >
+      <Field label="이력서 제목" value={title} onChangeText={setTitle} />
+
+      <SectionCard title="기본 정보">
+        <Pair wide={wide}>
+          <Field label="이름" value={draft.basicInfo.name} onChangeText={(v) => basic('name', v)} />
+          <Field label="생년월일" value={draft.basicInfo.birthDate} onChangeText={(v) => basic('birthDate', v)} placeholder="YYYY-MM-DD" />
+          <Field label="전화" value={draft.basicInfo.phone} onChangeText={(v) => basic('phone', v)} placeholder="010-0000-0000" />
+          <Field label="이메일" value={draft.basicInfo.email} onChangeText={(v) => basic('email', v)} keyboard="email-address" />
+          <Field label="GitHub" value={draft.basicInfo.githubUrl} onChangeText={(v) => basic('githubUrl', v)} keyboard="url" />
+          <Field label="블로그" value={draft.basicInfo.blogUrl} onChangeText={(v) => basic('blogUrl', v)} keyboard="url" />
+        </Pair>
+      </SectionCard>
+
+      <SectionCard title="핵심 역량">
+        <Field label="한 문단 소개" value={draft.coreCompetencies?.text ?? ''} onChangeText={(text) => patch({ coreCompetencies: { text } })} multiline />
+      </SectionCard>
+
+      <SectionCard
+        title="경력"
+        onAdd={() => patch({ experience: [...draft.experience, { id: newId(), company: '', role: '', startDate: '', endDate: '', isCurrent: false, description: '' }] })}
+      >
+        {draft.experience.length === 0 ? <Muted>추가 버튼으로 경력을 넣어 주세요.</Muted> : null}
+        {draft.experience.map((row, i) => (
+          <ItemBox key={row.id} onRemove={() => removeFrom('experience', i)}>
+            <Pair wide={wide}>
+              <Field label="회사" value={row.company} onChangeText={(v) => editList('experience', i, { company: v })} />
+              <Field label="직무" value={row.role} onChangeText={(v) => editList('experience', i, { role: v })} />
+              <Field label="시작" value={row.startDate} onChangeText={(v) => editList('experience', i, { startDate: v })} placeholder="YYYY-MM" />
+              <Field label="종료" value={row.endDate} onChangeText={(v) => editList('experience', i, { endDate: v })} placeholder="YYYY-MM 또는 재직 중" />
+            </Pair>
+            <Field label="한 일" value={row.description} onChangeText={(v) => editList('experience', i, { description: v })} multiline />
+          </ItemBox>
+        ))}
+      </SectionCard>
+
+      <SectionCard
+        title="학력"
+        onAdd={() => patch({ education: [...draft.education, { id: newId(), school: '', major: '', startDate: '', endDate: '', status: '졸업' }] })}
+      >
+        {draft.education.length === 0 ? <Muted>추가 버튼으로 학력을 넣어 주세요.</Muted> : null}
+        {draft.education.map((row, i) => (
+          <ItemBox key={row.id} onRemove={() => removeFrom('education', i)}>
+            <Pair wide={wide}>
+              <Field label="학교" value={row.school} onChangeText={(v) => editList('education', i, { school: v })} />
+              <Field label="전공" value={row.major} onChangeText={(v) => editList('education', i, { major: v })} />
+              <Field label="입학" value={row.startDate} onChangeText={(v) => editList('education', i, { startDate: v })} placeholder="YYYY-MM" />
+              <Field label="졸업" value={row.endDate} onChangeText={(v) => editList('education', i, { endDate: v })} placeholder="YYYY-MM" />
+            </Pair>
+            <ChipRow label="상태" options={EDU_STATUS} value={row.status || '졸업'} onChange={(status) => editList('education', i, { status })} />
+          </ItemBox>
+        ))}
+      </SectionCard>
+
+      <SectionCard title="기술 스택">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {draft.techStack.map((row, i) => (
+            <Chip key={row.id} label={`${row.name}  ✕`} onPress={() => removeFrom('techStack', i)} />
+          ))}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Field label="기술 이름" value={tech} onChangeText={setTech} placeholder="예: Python" />
+          </View>
+          <View style={{ minWidth: 92 }}>
+            <Btn
+              label="추가"
+              tone="soft"
+              disabled={!tech.trim()}
+              onPress={() => {
+                patch({ techStack: [...draft.techStack, { id: newId(), name: tech.trim(), level: '' }] });
+                setTech('');
+              }}
+            />
+          </View>
+        </View>
+      </SectionCard>
+
+      <SectionCard
+        title="프로젝트"
+        onAdd={() => patch({ projects: [...draft.projects, { id: newId(), name: '', startDate: '', endDate: '', role: '', techStack: '', description: '', url: '' }] })}
+      >
+        {draft.projects.length === 0 ? <Muted>추가 버튼으로 프로젝트를 넣어 주세요.</Muted> : null}
+        {draft.projects.map((row, i) => (
+          <ItemBox key={row.id} onRemove={() => removeFrom('projects', i)}>
+            <Pair wide={wide}>
+              <Field label="프로젝트 이름" value={row.name} onChangeText={(v) => editList('projects', i, { name: v })} />
+              <Field label="역할" value={row.role} onChangeText={(v) => editList('projects', i, { role: v })} />
+              <Field label="사용 기술" value={row.techStack} onChangeText={(v) => editList('projects', i, { techStack: v })} />
+              <Field label="링크" value={row.url} onChangeText={(v) => editList('projects', i, { url: v })} keyboard="url" />
+              <Field label="시작" value={row.startDate} onChangeText={(v) => editList('projects', i, { startDate: v })} placeholder="YYYY-MM" />
+              <Field label="종료" value={row.endDate} onChangeText={(v) => editList('projects', i, { endDate: v })} placeholder="YYYY-MM" />
+            </Pair>
+            <Field label="설명" value={row.description} onChangeText={(v) => editList('projects', i, { description: v })} multiline />
+          </ItemBox>
+        ))}
+      </SectionCard>
+
+      <SectionCard title="자기소개서">
+        <Pair wide={wide}>
+          {INTRO_FIELDS.map((field) => {
+            const body = draft.selfIntroduction[field.key]?.body ?? '';
+            return <Field key={field.key} label={`${field.label} · ${body.length}자`} value={body} onChangeText={(v) => intro(field.key, v)} multiline />;
+          })}
+        </Pair>
+      </SectionCard>
+
       {existing ? (
-        <>
-          <Btn label="기본 이력서로" tone="ghost" onPress={() => void setBaseResume(existing.id, mine)} />
-          <Btn label="PDF로 공유" tone="ghost" onPress={() => void printResume(existing)} />
-          <Btn label="첨삭 받기" tone="ghost" onPress={() => {
-            void requestReview(existing.id).then((result) => {
-              const lines = (result.suggestions ?? []).map((item) => item.reason).join('\n');
-              setReview(result.summary ?? (lines || '제안이 없습니다.'));
-            }).catch((error: unknown) => setReview(error instanceof Error ? error.message : '첨삭에 실패했습니다.'));
-          }} />
-          <Btn label="삭제" tone="danger" onPress={() => confirmAction('이력서 삭제', `'${existing.title}' 이력서를 삭제할까요?`, () => {
+        <View style={{ gap: 8 }}>
+          <Btn label="기본 이력서로 지정" tone="ghost" onPress={() => void setBaseResume(existing.id, mine)} />
+          <Btn label="PDF로 공유" tone="ghost" onPress={() => void printResume({ ...existing, title, content: draft })} />
+          <Btn label="이력서 삭제" tone="danger" onPress={() => confirmAction('이력서 삭제', `'${existing.title}' 이력서를 삭제할까요?`, () => {
             void deleteResume(existing.id).then(goBack).catch((error: unknown) => setMessage(error instanceof Error ? error.message : '삭제에 실패했습니다.'));
           })} />
-        </>
+        </View>
       ) : null}
-      {review ? <Card><T>{review}</T></Card> : null}
+      {feedbacks.length > 0 ? <Muted>강사 피드백</Muted> : null}
       {feedbacks.map((row) => <Row key={row.id} title={row.authorName} subtitle={row.content} />)}
     </Screen>
   );
 }
 
+function esc(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+}
+
 async function printResume(resume: Resume): Promise<void> {
-  const html = `<h1>${resume.title}</h1><p>${resume.content.basicInfo.name}</p><p>${resume.content.selfIntroduction.growth.body}</p><p>${resume.content.selfIntroduction.motivation.body}</p>`;
+  const c = resume.content;
+  const block = (heading: string, body: string) => (body.trim() ? `<h3>${esc(heading)}</h3><p>${esc(body)}</p>` : '');
+  const html = [
+    `<html><head><meta charset="utf-8"><style>body{font-family:-apple-system,sans-serif;padding:24px;color:#111}h1{margin:0 0 4px}h2{margin:24px 0 8px;border-bottom:1px solid #ddd;padding-bottom:4px}h3{margin:14px 0 4px}p{margin:0;line-height:1.6}</style></head><body>`,
+    `<h1>${esc(resume.title)}</h1>`,
+    `<p>${esc([c.basicInfo.name, c.basicInfo.phone, c.basicInfo.email, c.basicInfo.githubUrl, c.basicInfo.blogUrl].filter(Boolean).join(' · '))}</p>`,
+    c.coreCompetencies?.text ? `<h2>핵심 역량</h2><p>${esc(c.coreCompetencies.text)}</p>` : '',
+    c.experience.length ? `<h2>경력</h2>${c.experience.map((r) => block(`${r.company} · ${r.role} (${r.startDate}~${r.endDate})`, r.description || ' ')).join('')}` : '',
+    c.education.length ? `<h2>학력</h2>${c.education.map((r) => `<p>${esc(`${r.school} ${r.major} · ${r.status} (${r.startDate}~${r.endDate})`)}</p>`).join('')}` : '',
+    c.techStack.length ? `<h2>기술 스택</h2><p>${esc(c.techStack.map((t) => t.name).join(', '))}</p>` : '',
+    c.projects.length ? `<h2>프로젝트</h2>${c.projects.map((r) => block(`${r.name} · ${r.role} (${r.startDate}~${r.endDate})`, [r.techStack, r.description, r.url].filter(Boolean).join('\n') || ' ')).join('')}` : '',
+    `<h2>자기소개서</h2>${INTRO_FIELDS.map((f) => block(f.label, c.selfIntroduction[f.key]?.body ?? '')).join('')}`,
+    '</body></html>',
+  ].join('');
   const file = await Print.printToFileAsync({ html });
   if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri);
 }

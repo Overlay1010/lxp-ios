@@ -2,9 +2,6 @@ import type { RecordType, UserRole } from '@web/domain/types';
 import type { ReactNode } from 'react';
 
 import {
-  ApplyPage,
-  JobPage,
-  JobsPage,
   ResumeEditPage,
   ResumeListPage,
 } from './extra';
@@ -36,7 +33,6 @@ import {
 import {
   AttendancePage,
   ChatPage,
-  CoachPage,
   DesktopPage,
   FormFillPage,
   FormsPage,
@@ -82,11 +78,9 @@ export function StudentRoute({ parts }: { parts: string[] }): ReactNode {
   if (a === 'resume' && b === 'new') return <ResumeEditPage id="" />;
   if (a === 'resume' && b) return <ResumeEditPage id={decodeURIComponent(b)} />;
   if (a === 'resume') return <ResumeListPage />;
-  if (a === 'jobs' && b) return <JobPage id={b} />;
-  if (a === 'jobs') return <JobsPage />;
-  if (a === 'apply') return <ApplyPage />;
+  // 공고 · 공고 맞춤 지원 · 취업 코치(AI)는 앱에서 뺐다 — 예전 주소는 이력서 목록으로 연다
+  if (a === 'jobs' || a === 'apply' || a === 'coach') return <ResumeListPage />;
   if (a === 'chat') return <ChatPage />;
-  if (a === 'coach') return <CoachPage />;
   if (a === 'mypage') return <MyPage />;
   if (a === 'settings') return <SettingsPage />;
   if (a === 'desktop') return <DesktopPage feature={b === 'playground' ? '연습장' : '이 기능'} />;

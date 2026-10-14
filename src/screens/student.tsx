@@ -78,7 +78,6 @@ import {
   type Tone,
 } from '../ui/kit';
 import { useTheme } from '../theme/Theme';
-import { AlertHost } from './extra';
 import { EvidencePicker, type PickedFile } from './records';
 function go(path: string) {
   router.push(path as never);
@@ -137,8 +136,6 @@ export function DashboardPage() {
       onRefresh={refreshBootstrap}
       footer={<Fab icon="smart-toy" label="챗봇" onPress={() => go('/(student)/chat')} />}
     >
-      <AlertHost />
-
       <Card onPress={() => go('/(student)/mypage')}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <Avatar name={user?.displayName} />

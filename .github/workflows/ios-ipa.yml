@@ -1,6 +1,6 @@
 # .github/workflows/ios-ipa.yml
 # (새 레포용) lms_mobile 내용을 레포 최상단에 둔 경우. 서명 없는 iOS IPA 를 빌드합니다.
-name: ios-unsigned-ipa
+name: app-build
 on:
   push:
   workflow_dispatch:
@@ -24,7 +24,7 @@ jobs:
           git init -q "$T"
           git -C "$T" remote add origin https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-4th-2Team.git
           git -C "$T" sparse-checkout set lms_react/src
-          git -C "$T" fetch -q --depth 1 --filter=blob:none origin 77f32ae2c4ce16aecf7ec47b400756a175737544
+          git -C "$T" fetch -q --depth 1 --filter=blob:none origin d673f7b947498251f977aa03bfd0aba9a335c715
           git -C "$T" checkout -q FETCH_HEAD
           mkdir -p ../lms_react && cp -R "$T/lms_react/src" ../lms_react/
           ls ../lms_react/src
@@ -65,3 +65,44 @@ jobs:
         with:
           name: xcodebuild-log
           path: xcodebuild.log
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: "1"
+      EXPO_PUBLIC_API_BASE: https://d1zqs4mfabqpqs.cloudfront.net/api
+      EXPO_PUBLIC_WEB_URL: https://d1zqs4mfabqpqs.cloudfront.net
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Fetch shared web code (lms_react/src) from team repo
+        run: |
+          T="$RUNNER_TEMP/team"
+          git init -q "$T"
+          git -C "$T" remote add origin https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-4th-2Team.git
+          git -C "$T" sparse-checkout set lms_react/src
+          git -C "$T" fetch -q --depth 1 --filter=blob:none origin d673f7b947498251f977aa03bfd0aba9a335c715
+          git -C "$T" checkout -q FETCH_HEAD
+          mkdir -p ../lms_react && cp -R "$T/lms_react/src" ../lms_react/
+      - run: npm ci
+      - name: Prebuild Android project
+        run: npx expo prebuild -p android --clean
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -q || { echo "::error::gradle build failed"; exit 1; }
+      - name: Rename APK
+        run: |
+          mkdir -p out && cp android/app/build/outputs/apk/release/*.apk out/PLAYDATA-LXP.apk
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PLAYDATA-LXP-apk
+          path: out/PLAYDATA-LXP.apk

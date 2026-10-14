@@ -23,6 +23,7 @@ jobs:
           XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
+          echo "::notice::$(xcodebuild -version | tr '\n' ' ')"
       - name: Set iOS bundle identifier
         run: |
           node -e "const f='app.json',j=require('./'+f);j.expo.ios.bundleIdentifier=j.expo.ios.bundleIdentifier||'com.FOvia.lxp';require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
@@ -37,7 +38,7 @@ jobs:
           xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            > xcodebuild.log 2>&1 || { grep -E "error:" xcodebuild.log | head -50; tail -150 xcodebuild.log; exit 1; }
+            > xcodebuild.log 2>&1 || { grep -E "error:|fatal error|Error:" xcodebuild.log | sort -u | head -25 | while IFS= read -r l; do echo "::error::${l:0:900}"; done; tail -60 xcodebuild.log | while IFS= read -r l; do echo "::warning::${l:0:900}"; done; exit 1; }
           tail -5 xcodebuild.log
       - name: Package IPA
         run: |

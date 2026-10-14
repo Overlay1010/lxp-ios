@@ -26,7 +26,7 @@ import type { Palette } from '../theme/tokens';
  * 아이패드처럼 넓은 화면에서 본문 폭을 이만큼으로 묶고 가운데에 둔다 — 목록 · 입력칸이 끝없이 늘어나지 않게.
  * 되돌리려면 null 로 바꾸면 된다(예전처럼 화면을 꽉 채운다). 좌석 배치도처럼 넓어야 하는 화면은 Screen 에 fullWidth.
  */
-export const TABLET_MAX_WIDTH: number | null = 720;
+export const TABLET_MAX_WIDTH: number | null = null;
 
 export type IconName = ComponentProps<typeof MaterialIcons>['name'];
 export type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info' | 'neutral';

@@ -13,7 +13,7 @@ import type { Resume, ResumeContent } from '@web/domain/types';
 
 import { useSession } from '../auth/session';
 import { refreshBootstrap } from '../data/query';
-import { markAlertSeen, useSeenAlerts, visibleAlerts } from '../data/alertSeen';
+import { useDismissedToday, useSeenAlerts, visibleAlerts } from '../data/alertSeen';
 import { featuredPostings, fetchApplyLink, fetchPosting, type Posting } from '../data/jobs';
 import { updateResume, useFeedbacks, useResumes, createResume, setBaseResume, deleteResume } from '../data/resumes';
 import { useAlerts, dismissAlertToday, markAlertRead } from '../data/notices';
@@ -609,21 +609,19 @@ function plain(text: string): string {
 export function AlertHost() {
   const { user } = useSession();
   const { palette } = useTheme();
-  const seen = useSeenAlerts(user?.uid ?? '');
+  const seen = useSeenAlerts();
+  const dismissed = useDismissedToday(user?.uid ?? '', todayKey());
   const alerts = visibleAlerts(useAlerts());
   const [hidden, setHidden] = useState<string[]>([]);
-  // 이 기기에서 이미 확인한 알림은 다시 띄우지 않는다 — 종 아이콘(알림 목록)에서 다시 볼 수 있다
-  const queue = alerts.filter((popup) => !hidden.includes(popup.id) && !seen.has(popup.id));
+  // 이 계정이 이미 확인한 알림 · 오늘 하루 닫은 알림은 다시 띄우지 않는다 — 종 아이콘(알림 목록)에서 다시 볼 수 있다
+  const queue = alerts.filter((popup) => !hidden.includes(popup.id) && !seen.has(popup.id) && !dismissed.has(popup.id));
   const current = queue[0];
   if (!user) return null;
 
   const close = (dismissToday: boolean) => {
     if (!current) return;
-    if (dismissToday) void dismissAlertToday(current.id, todayKey());
-    else {
-      markAlertRead(current.id);
-      if (user) markAlertSeen(user.uid, current.id);
-    }
+    if (dismissToday) void dismissAlertToday(current.id, todayKey(), user?.uid).catch(() => undefined);
+    else markAlertRead(current.id);
     setHidden((prev) => [...prev, current.id]);
   };
 
@@ -657,17 +655,14 @@ export function AlertHost() {
 export function AlertsPage() {
   const { user } = useSession();
   const { palette } = useTheme();
-  const seen = useSeenAlerts(user?.uid ?? '');
+  const seen = useSeenAlerts();
   const alerts = [...visibleAlerts(useAlerts())].sort(
     (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
   );
   const [openId, setOpenId] = useState<string | null>(null);
   const toggle = (id: string) => {
     setOpenId((prev) => (prev === id ? null : id));
-    if (user && !seen.has(id)) {
-      markAlertSeen(user.uid, id);
-      markAlertRead(id);
-    }
+    if (!seen.has(id)) markAlertRead(id);
   };
   return (
     <Screen title="알림" onRefresh={refreshBootstrap}>
@@ -702,9 +697,8 @@ export function AlertsPage() {
 
 /** 대시보드 위의 종 — 안 읽은 알림 수를 빨간 점으로 */
 export function AlertBell() {
-  const { user } = useSession();
   const { palette } = useTheme();
-  const seen = useSeenAlerts(user?.uid ?? '');
+  const seen = useSeenAlerts();
   const unread = visibleAlerts(useAlerts()).filter((popup) => !seen.has(popup.id)).length;
   return (
     <Pressable

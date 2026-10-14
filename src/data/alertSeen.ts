@@ -1,52 +1,21 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useMemo } from 'react';
 import type { AlertPopup } from '@web/domain/types';
 
+import { useDb } from './query';
+
 /**
- * 학생이 확인한 알림 팝업 — 종 아이콘의 안 읽음 숫자와 알림 목록의 점에 쓴다.
- * 서버의 읽음 기록(markAlertRead)은 관리자 화면용이라 학생 스냅샷에 오지 않으므로, 기기에 따로 기억한다.
+ * 계정별로 확인한 알림 팝업 — 서버가 bootstrap 의 alertPopupReadIds 로 돌려준다(웹과 같은 기록).
+ * 그래서 다른 기기 · 웹에서 확인한 알림도 읽음으로 보인다.
  */
-const key = (uid: string) => `lms_alert_seen:${uid}`;
-const listeners = new Set<() => void>();
-let current: { uid: string; ids: Set<string> } = { uid: '', ids: new Set() };
-let version = 0;
-
-function emit() {
-  version += 1;
-  listeners.forEach((listener) => listener());
+export function useSeenAlerts(): Set<string> {
+  const ids = useDb()?.alertReadIds;
+  return useMemo(() => new Set(ids ?? []), [ids]);
 }
 
-async function load(uid: string): Promise<void> {
-  if (current.uid === uid) return;
-  current = { uid, ids: new Set() };
-  try {
-    const raw = await AsyncStorage.getItem(key(uid));
-    if (current.uid === uid && raw) current = { uid, ids: new Set(JSON.parse(raw) as string[]) };
-  } catch {
-    /* 기억이 없으면 모두 안 읽음으로 본다 */
-  }
-  emit();
-}
-
-export function markAlertSeen(uid: string, id: string): void {
-  if (!uid || current.uid !== uid || current.ids.has(id)) return;
-  current.ids.add(id);
-  emit();
-  void AsyncStorage.setItem(key(uid), JSON.stringify([...current.ids].slice(-300))).catch(() => undefined);
-}
-
-export function useSeenAlerts(uid: string): Set<string> {
-  useEffect(() => {
-    if (uid) void load(uid);
-  }, [uid]);
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => version,
-  );
-  return current.uid === uid ? current.ids : new Set();
+/** 오늘 하루 보지 않기로 닫은 알림 — 계정별, 날짜별 */
+export function useDismissedToday(uid: string, today: string): Set<string> {
+  const map = useDb()?.alertDismissals?.[uid];
+  return useMemo(() => new Set(Object.entries(map ?? {}).filter(([, day]) => day === today).map(([id]) => id)), [map, today]);
 }
 
 function hhmm(date: Date): string {

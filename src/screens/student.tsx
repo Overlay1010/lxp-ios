@@ -84,6 +84,48 @@ function go(path: string) {
   router.push(path as never);
 }
 
+/** 탭 화면 맨 위 카드 — 대시보드 · 학습실 · 마일리지가 같은 크기 · 구성(동그라미 52 + 세 줄)으로 맞춘다 */
+function TopCard({
+  leading,
+  eyebrow,
+  title,
+  sub,
+  onPress,
+  primary,
+}: {
+  leading: ReactNode;
+  eyebrow: string;
+  title: string;
+  sub: string;
+  onPress?: () => void;
+  primary?: boolean;
+}) {
+  const { palette } = useTheme();
+  const fg = primary ? '#fff' : undefined;
+  return (
+    <Card onPress={onPress} style={primary ? { backgroundColor: palette.primary, borderColor: palette.primary } : undefined}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <View style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}>{leading}</View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T variant="caption" tone="primary" style={[{ fontWeight: '600' }, primary ? { color: 'rgba(255,255,255,0.88)' } : null]} numberOfLines={1}>{eyebrow}</T>
+          <T variant="title" style={fg ? { color: fg } : undefined} numberOfLines={1}>{title}</T>
+          <T variant="caption" tone="secondary" style={primary ? { color: 'rgba(255,255,255,0.85)' } : undefined} numberOfLines={1}>{sub}</T>
+        </View>
+        {onPress ? <MaterialIcons name="chevron-right" size={22} color={primary ? 'rgba(255,255,255,0.85)' : palette.textHint} /> : null}
+      </View>
+    </Card>
+  );
+}
+
+function IconCircle({ name, primary }: { name: IconName; primary?: boolean }) {
+  const { palette } = useTheme();
+  return (
+    <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: primary ? 'rgba(255,255,255,0.18)' : palette.primaryLight }}>
+      <MaterialIcons name={name} size={26} color={primary ? '#fff' : palette.primary} />
+    </View>
+  );
+}
+
 export function DashboardPage() {
   const { user } = useSession();
   const boot = useBootstrap();
@@ -140,17 +182,13 @@ export function DashboardPage() {
       onRefresh={refreshBootstrap}
       footer={<Fab icon="smart-toy" label="챗봇" onPress={() => go('/(student)/chat')} />}
     >
-      <Card onPress={() => go('/(student)/mypage')}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Avatar name={user?.displayName} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <T variant="caption" tone="primary" style={{ fontWeight: '600' }}>{user?.cohortName || '기수 없음'}</T>
-            <T variant="title">{user?.displayName}님</T>
-            <T variant="caption" tone="secondary">{greeting}</T>
-          </View>
-          <MaterialIcons name="chevron-right" size={22} color={palette.textHint} />
-        </View>
-      </Card>
+      <TopCard
+        leading={<Avatar name={user?.displayName} />}
+        eyebrow={user?.cohortName || '기수 없음'}
+        title={`${user?.displayName ?? ''}님`}
+        sub={greeting}
+        onPress={() => go('/(student)/mypage')}
+      />
 
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <StatTile
@@ -995,10 +1033,16 @@ export function StudyPage() {
   const days = lessonDays(sets, notes).slice(0, 14);
   return (
     <Screen title="학습실" back={false} onRefresh={refreshBootstrap}>
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <StatTile icon="menu-book" label="공부 노트" value={`${notes.length}개`} tone="primary" onPress={() => go('/(student)/notes')} />
-        <StatTile icon="replay" label="오답 · 복습" value="다시 풀기" tone="error" onPress={() => go('/(student)/wrong')} />
-      </View>
+      <TopCard
+        leading={<IconCircle name="menu-book" />}
+        eyebrow="공부 노트"
+        title={`노트 ${notes.length}개`}
+        sub={days.length > 0 ? `최근 수업 ${days.length}일 · 눌러서 노트 보기` : '눌러서 노트 보기'}
+        onPress={() => go('/(student)/notes')}
+      />
+      <ListGroup>
+        <ListItem title="오답 · 복습" subtitle="틀린 문제 다시 풀기" left={<MenuIcon name="replay" />} onPress={() => go('/(student)/wrong')} />
+      </ListGroup>
       <SectionHeader title="최근 수업" />
       {days.length === 0 ? (
         <Card><EmptyState icon="event-note" text="아직 수업 기록이 없습니다" /></Card>
@@ -1040,19 +1084,13 @@ export function MileagePage() {
   const spent = tx.filter((row) => row.amount < 0).reduce((sum, row) => sum - row.amount, 0);
   return (
     <Screen title="마일리지" back={false} onRefresh={refreshBootstrap}>
-      <View style={{ borderRadius: 18, padding: 20, gap: 14, backgroundColor: palette.primary }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <MaterialIcons name="savings" size={20} color="rgba(255,255,255,0.9)" />
-          <Text style={{ color: 'rgba(255,255,255,0.9)', fontWeight: '600' }}>보유 마일리지</Text>
-        </View>
-        <Text style={{ color: '#fff', fontSize: 34, fontWeight: '800', letterSpacing: -0.6 }}>
-          {(user?.mileageBalance ?? 0).toLocaleString('ko-KR')} <Text style={{ fontSize: 20 }}>P</Text>
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 16 }}>
-          <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>적립 +{earned.toLocaleString('ko-KR')}</Text>
-          <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>사용 -{spent.toLocaleString('ko-KR')}</Text>
-        </View>
-      </View>
+      <TopCard
+        primary
+        leading={<IconCircle name="savings" primary />}
+        eyebrow="보유 마일리지"
+        title={`${(user?.mileageBalance ?? 0).toLocaleString('ko-KR')} P`}
+        sub={`적립 +${earned.toLocaleString('ko-KR')} · 사용 -${spent.toLocaleString('ko-KR')}`}
+      />
 
       <Card style={{ paddingVertical: 14 }}>
         <View style={{ flexDirection: 'row' }}>

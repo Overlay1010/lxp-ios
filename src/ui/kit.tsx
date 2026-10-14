@@ -660,7 +660,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   fillGap: { flex: 1, gap: 2 },
   bar: { minHeight: 56, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
-  largeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
+  // 탭 화면 제목 줄 — 오른쪽 버튼이 있든 없든 높이를 같게 둬 제목 위치가 탭마다 같다
+  largeBar: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
   hit: { width: hit, height: hit, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },

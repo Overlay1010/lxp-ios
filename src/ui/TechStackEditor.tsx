@@ -10,11 +10,10 @@ import { T } from './kit';
 type TechItem = ResumeContent['techStack'][number];
 
 /**
- * 후보 칸 수 — 폰은 한 페이지에 12개, 넓은 화면(태블릿)은 24개만 보여 주고 화살표로 넘긴다.
+ * 후보 칸 수 — 폰 · 태블릿 모두 한 페이지에 12개만 보여 주고 화살표로 넘긴다.
  * 글자 폭으로 줄 수를 어림하면 기기마다 줄이 늘어나 목록이 길어졌다. 칸 수를 고정한다.
  */
-const PER_PAGE_PHONE = 12;
-const PER_PAGE_WIDE = 24;
+const PER_PAGE = 12;
 const CHIP_GAP = 6;
 
 function paginate(names: string[], perPage: number): string[][] {
@@ -27,22 +26,20 @@ function paginate(names: string[], perPage: number): string[][] {
  * 기술 스택 편집 — 웹 `features/resume/skills/TechStackEditor.tsx` 와 같은 흐름.
  * 위: 고른 기술(「Python · 중급」). 누르면 숙련도 5단계(설명 포함)를 고르고, ✕ 로 지운다.
  * 아래: 「기술 목록에서 고르기」를 열면 후보가 나온다. 검색으로 거르고 정해진 칸 수씩 화살표로 넘긴다.
- *       후보에 없으면 직접 입력해 추가한다. 목록은 다시 눌러 접는다. 한 페이지 칸 수는 고정(폰 12 · 태블릿 24).
+ *       후보에 없으면 직접 입력해 추가한다. 목록은 다시 눌러 접는다. 한 페이지 칸 수는 12개로 고정.
  */
 export function TechStackEditor({ items, onChange, newId }: { items: TechItem[]; onChange: (next: TechItem[]) => void; newId: () => string }) {
   const { palette } = useTheme();
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
-  const [width, setWidth] = useState(0);
   // 후보 목록은 길어서 접어 두고, 필요할 때 연다
   const [open, setOpen] = useState(false);
 
   const filled = items.filter((item) => item.name.trim() !== '');
   const has = (name: string) => items.some((item) => sameSkill(item.name, name));
   const matches = useMemo(() => searchSkills(query), [query]);
-  const perPage = width >= 600 ? PER_PAGE_WIDE : PER_PAGE_PHONE;
-  const pages = useMemo(() => paginate(matches, perPage), [matches, perPage]);
+  const pages = useMemo(() => paginate(matches, PER_PAGE), [matches]);
   const current = Math.min(page, pages.length - 1);
   const trimmed = query.trim();
   const canAddCustom = trimmed !== '' && !has(trimmed) && !matches.some((s) => sameSkill(s, trimmed));
@@ -193,7 +190,7 @@ export function TechStackEditor({ items, onChange, newId }: { items: TechItem[];
         ) : null}
       </View>
 
-      <View onLayout={(event) => setWidth(Math.floor(event.nativeEvent.layout.width))} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: CHIP_GAP }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: CHIP_GAP }}>
         {canAddCustom ? (
           <Pressable
             accessibilityRole="button"

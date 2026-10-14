@@ -1,5 +1,5 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 /**
@@ -92,10 +92,55 @@ export function MileageCard({ balance, holderName, width }: { balance: number; h
   );
 }
 
-/** 금색 IC 칩 — 안쪽 가로선이 접점 */
-function Chip() {
+/**
+ * 폰 대시보드용 작은 마일리지 칸 — 크기 · 여백은 옆의 「오늘 출결」 칸(StatTile)과 똑같고
+ * 바탕만 신용카드(남색 그라데이션 · 동심원 결 · 금색 칩)로 입힌다.
+ */
+export function MileageTile({ balance, onPress }: { balance: number; onPress?: () => void }) {
+  const rings = Array.from({ length: 10 }, (_, i) => (i + 1) * 22);
   return (
-    <Svg width={40} height={30}>
+    <View style={{ flex: 1 }}>
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={`마일리지 ${balance.toLocaleString('ko-KR')} 포인트`}
+        style={({ pressed }) => ({ flex: 1, borderRadius: 14, overflow: 'hidden', backgroundColor: END, opacity: pressed ? 0.9 : 1 })}
+      >
+        <Svg width="100%" height="100%" style={{ position: 'absolute', top: 0, left: 0 }}>
+          <Defs>
+            <LinearGradient id="tileBg" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={START} />
+              <Stop offset="0.6" stopColor={END} />
+              <Stop offset="1" stopColor={END} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width="100%" height="100%" fill="url(#tileBg)" />
+          {rings.map((r) => (
+            <Circle key={r} cx="80%" cy={8} r={r} stroke="rgba(255,255,255,0.045)" strokeWidth={1} fill="none" />
+          ))}
+        </Svg>
+        <View style={{ padding: 16, gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 36 }}>
+            <Chip width={36} height={27} />
+            <MaterialIcons name="contactless" size={20} color="rgba(255,255,255,0.8)" />
+          </View>
+          <View style={{ gap: 2 }}>
+            <Text style={{ color: 'rgba(199, 214, 238, 0.85)', fontSize: 13 }} numberOfLines={1}>마일리지</Text>
+            <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', letterSpacing: -0.2 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+              {balance.toLocaleString('ko-KR')} P
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
+/** 금색 IC 칩 — 안쪽 가로선이 접점 */
+function Chip({ width = 40, height = 30 }: { width?: number; height?: number }) {
+  return (
+    <Svg width={width} height={height} viewBox="0 0 40 30">
       <Defs>
         <LinearGradient id="chipGold" x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor="#e8c547" />

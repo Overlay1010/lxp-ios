@@ -35,7 +35,7 @@ import type {
 } from '@web/domain/types';
 
 import { useSession } from '../auth/session';
-import { MileageCard } from '../ui/MileageCard';
+import { MileageCard, MileageTile } from '../ui/MileageCard';
 import { AlertBell } from './extra';
 import { useIssues, submitAttendanceRequest, cancelAttendanceRequest } from '../data/attendance';
 import { useFormResponses, useFormTasks, markFormResponded, submitFormResponse } from '../data/forms';
@@ -134,7 +134,7 @@ export function DashboardPage() {
   const { palette } = useTheme();
   const [rowWidth, setRowWidth] = useState(0);
   const wideRow = rowWidth >= 640;
-  const cardWidth = wideRow ? Math.min(Math.floor((rowWidth - 12) / 2), 420) : Math.min(rowWidth, 420);
+  const cardWidth = Math.min(Math.floor((rowWidth - 12) / 2), 420);
   const notices = useNotices().slice(0, 5);
   const tasks = useFormTasks();
   const responses = useFormResponses();
@@ -194,12 +194,12 @@ export function DashboardPage() {
         onPress={() => go('/(student)/mypage')}
       />
 
-      {/* 마일리지는 웹과 같은 신용카드 모양 — 넓은 화면(아이패드)은 카드 옆에 오늘 출결, 폰은 카드 아래 */}
+      {/* 마일리지는 웹과 같은 신용카드 모양 — 아이패드는 큰 카드 옆에 오늘 출결, 폰은 원래 크기 칸 두 개 */}
       <View
         onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
-        style={{ flexDirection: wideRow ? 'row' : 'column', gap: 12, alignItems: wideRow ? 'stretch' : 'center' }}
+        style={{ flexDirection: 'row', gap: 12 }}
       >
-        {rowWidth > 0 ? (
+        {wideRow ? (
           <Pressable
             onPress={() => go('/(student)/(tabs)/mileage')}
             accessibilityRole="button"
@@ -207,16 +207,16 @@ export function DashboardPage() {
           >
             <MileageCard balance={user?.mileageBalance ?? 0} holderName={user?.displayName} width={cardWidth} />
           </Pressable>
-        ) : null}
-        <View style={wideRow ? { flex: 1 } : { width: '100%', flexDirection: 'row' }}>
-          <StatTile
-            icon="event-available"
-            label="오늘 출결"
-            value={status ? AttendanceLabels[status] ?? status : '기록 없음'}
-            tone={statusTone}
-            onPress={() => go('/(student)/attendance')}
-          />
-        </View>
+        ) : (
+          <MileageTile balance={user?.mileageBalance ?? 0} onPress={() => go('/(student)/(tabs)/mileage')} />
+        )}
+        <StatTile
+          icon="event-available"
+          label="오늘 출결"
+          value={status ? AttendanceLabels[status] ?? status : '기록 없음'}
+          tone={statusTone}
+          onPress={() => go('/(student)/attendance')}
+        />
       </View>
 
       <Card style={{ paddingVertical: 14 }}>

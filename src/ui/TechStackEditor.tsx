@@ -9,49 +9,25 @@ import { T } from './kit';
 
 type TechItem = ResumeContent['techStack'][number];
 
-/** 후보 태그를 몇 줄까지 보여 줄지 — 넘치면 화살표로 넘긴다 */
-const ROWS = 3;
+/**
+ * 후보 칸 수 — 폰은 한 페이지에 12개, 넓은 화면(태블릿)은 24개만 보여 주고 화살표로 넘긴다.
+ * 글자 폭으로 줄 수를 어림하면 기기마다 줄이 늘어나 목록이 길어졌다. 칸 수를 고정한다.
+ */
+const PER_PAGE_PHONE = 12;
+const PER_PAGE_WIDE = 24;
 const CHIP_GAP = 6;
-const CHIP_PAD = 26;
 
-/** 글자 폭 어림 — 한글은 넓게, 영문 · 숫자는 좁게 본다(칩 묶기용) */
-function chipWidth(label: string): number {
-  let w = 0;
-  for (const ch of label) w += /[ㄱ-힝]/.test(ch) ? 14 : /[A-Z]/.test(ch) ? 9.2 : 7.6;
-  return Math.ceil(w + CHIP_PAD);
-}
-
-/** 칩을 폭에 맞춰 줄로 채우고, ROWS 줄씩 한 페이지로 자른다 */
-function paginate(names: string[], width: number): string[][] {
-  if (width <= 0) return [names.slice(0, 18)];
+function paginate(names: string[], perPage: number): string[][] {
   const pages: string[][] = [];
-  let page: string[] = [];
-  let rows = 1;
-  let x = 0;
-  for (const name of names) {
-    const w = Math.min(chipWidth(name), width);
-    const need = x === 0 ? w : x + CHIP_GAP + w;
-    if (need > width) {
-      rows += 1;
-      x = 0;
-      if (rows > ROWS) {
-        pages.push(page);
-        page = [];
-        rows = 1;
-      }
-    }
-    x = x === 0 ? w : x + CHIP_GAP + w;
-    page.push(name);
-  }
-  if (page.length) pages.push(page);
+  for (let i = 0; i < names.length; i += perPage) pages.push(names.slice(i, i + perPage));
   return pages.length ? pages : [[]];
 }
 
 /**
  * 기술 스택 편집 — 웹 `features/resume/skills/TechStackEditor.tsx` 와 같은 흐름.
  * 위: 고른 기술(「Python · 중급」). 누르면 숙련도 5단계(설명 포함)를 고르고, ✕ 로 지운다.
- * 아래: 「기술 목록에서 고르기」를 열면 후보가 나온다. 검색으로 거르고 세 줄씩 화살표로 넘긴다.
- *       후보에 없으면 직접 입력해 추가한다. 목록은 다시 눌러 접는다.
+ * 아래: 「기술 목록에서 고르기」를 열면 후보가 나온다. 검색으로 거르고 정해진 칸 수씩 화살표로 넘긴다.
+ *       후보에 없으면 직접 입력해 추가한다. 목록은 다시 눌러 접는다. 한 페이지 칸 수는 고정(폰 12 · 태블릿 24).
  */
 export function TechStackEditor({ items, onChange, newId }: { items: TechItem[]; onChange: (next: TechItem[]) => void; newId: () => string }) {
   const { palette } = useTheme();
@@ -65,7 +41,8 @@ export function TechStackEditor({ items, onChange, newId }: { items: TechItem[];
   const filled = items.filter((item) => item.name.trim() !== '');
   const has = (name: string) => items.some((item) => sameSkill(item.name, name));
   const matches = useMemo(() => searchSkills(query), [query]);
-  const pages = useMemo(() => paginate(matches, width), [matches, width]);
+  const perPage = width >= 600 ? PER_PAGE_WIDE : PER_PAGE_PHONE;
+  const pages = useMemo(() => paginate(matches, perPage), [matches, perPage]);
   const current = Math.min(page, pages.length - 1);
   const trimmed = query.trim();
   const canAddCustom = trimmed !== '' && !has(trimmed) && !matches.some((s) => sameSkill(s, trimmed));

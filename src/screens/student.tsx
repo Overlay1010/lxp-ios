@@ -135,6 +135,7 @@ export function DashboardPage() {
   const [rowWidth, setRowWidth] = useState(0);
   const wideRow = rowWidth >= 640;
   const cardWidth = Math.min(Math.floor((rowWidth - 12) / 2), 420);
+  const landscape = rowWidth >= 1000;
   const notices = useNotices().slice(0, 5);
   const tasks = useFormTasks();
   const responses = useFormResponses();
@@ -150,6 +151,16 @@ export function DashboardPage() {
       !responses.some((row) => row.taskId === task.id && row.userId === user?.uid),
   );
   const studentMenu = appNav('student').flatMap((section) => section.items);
+  const quickActions = (
+    <Card style={{ paddingVertical: 14 }}>
+      <View style={{ flexDirection: 'row' }}>
+        {[RoutePaths.records, RoutePaths.assessments, RoutePaths.forms, RoutePaths.seating].map((path) => {
+          const item = studentMenu.find((row) => row.webPath === path);
+          return item ? <QuickAction key={path} icon={item.icon} label={item.label} onPress={() => go(item.href)} /> : null;
+        })}
+      </View>
+    </Card>
+  );
   const attendanceLabel = navLabel(RoutePaths.attendanceRequest, '출결 신청');
   const hour = new Date().getHours();
   const greeting = hour < 12 ? '좋은 아침이에요' : hour < 18 ? '오늘도 힘내요' : '오늘도 수고했어요';
@@ -210,24 +221,21 @@ export function DashboardPage() {
         ) : (
           <MileageTile balance={user?.mileageBalance ?? 0} onPress={() => go('/(student)/(tabs)/mileage')} />
         )}
-        <StatTile
-          icon="event-available"
-          label="오늘 출결"
-          value={status ? AttendanceLabels[status] ?? status : '기록 없음'}
-          tone={statusTone}
-          centered={wideRow}
-          onPress={() => go('/(student)/attendance')}
-        />
+        {/* 아이패드 가로는 오른쪽이 너무 비어 보여서 오늘 출결 아래에 바로가기를 같이 둔다 */}
+        <View style={{ flex: 1, gap: 12 }}>
+          <StatTile
+            icon="event-available"
+            label="오늘 출결"
+            value={status ? AttendanceLabels[status] ?? status : '기록 없음'}
+            tone={statusTone}
+            centered={wideRow}
+            onPress={() => go('/(student)/attendance')}
+          />
+          {landscape ? quickActions : null}
+        </View>
       </View>
 
-      <Card style={{ paddingVertical: 14 }}>
-        <View style={{ flexDirection: 'row' }}>
-          {[RoutePaths.records, RoutePaths.assessments, RoutePaths.forms, RoutePaths.seating].map((path) => {
-            const item = studentMenu.find((row) => row.webPath === path);
-            return item ? <QuickAction key={path} icon={item.icon} label={item.label} onPress={() => go(item.href)} /> : null;
-          })}
-        </View>
-      </Card>
+      {landscape ? null : quickActions}
 
       {pendingForms.length > 0 ? (
         <>

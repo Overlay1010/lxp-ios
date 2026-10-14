@@ -20,6 +20,7 @@ import { useAlerts, dismissAlertToday, markAlertRead } from '../data/notices';
 import { Badge, Btn, Card, Chip, EmptyState, Field, Muted, Row, Screen, Segmented, T, goBack, todayKey } from '../ui/kit';
 import { ChipRow, confirmAction } from '../ui/form';
 import { useTheme } from '../theme/Theme';
+import { TechStackEditor } from '../ui/TechStackEditor';
 import { elevation } from '../theme/tokens';
 
 function section(body: string) {
@@ -300,6 +301,9 @@ function ReviewerResumeList() {
 
 type IntroKey = keyof ResumeContent['selfIntroduction'];
 
+/** 편집 화면에서 「추가」로 여러 개 넣는 섹션 */
+type ListKey = 'experience' | 'education' | 'projects' | 'certifications' | 'awards' | 'trainingExperience' | 'otherActivities';
+
 const INTRO_FIELDS: { key: IntroKey; label: string }[] = [
   { key: 'growth', label: '성장 과정' },
   { key: 'motivation', label: '지원 동기' },
@@ -363,7 +367,6 @@ export function ResumeEditPage({ id }: { id: string }) {
   const feedbacks = useFeedbacks(existing?.id ?? '');
   const [title, setTitle] = useState(existing?.title ?? '새 이력서');
   const [draft, setDraft] = useState<ResumeContent>(() => existing?.content ?? emptyContent(user?.displayName ?? ''));
-  const [tech, setTech] = useState('');
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -392,10 +395,10 @@ export function ResumeEditPage({ id }: { id: string }) {
   const basic = (key: keyof ResumeContent['basicInfo'], value: string) => patch({ basicInfo: { ...draft.basicInfo, [key]: value } });
   const intro = (key: IntroKey, body: string) =>
     patch({ selfIntroduction: { ...draft.selfIntroduction, [key]: { ...(draft.selfIntroduction[key] ?? section('')), body } } });
-  function editList<K extends 'experience' | 'education' | 'projects'>(key: K, index: number, change: Partial<ResumeContent[K][number]>) {
+  function editList<K extends ListKey>(key: K, index: number, change: Partial<ResumeContent[K][number]>) {
     patch({ [key]: draft[key].map((row, i) => (i === index ? { ...row, ...change } : row)) } as Partial<ResumeContent>);
   }
-  function removeFrom<K extends 'experience' | 'education' | 'projects' | 'techStack'>(key: K, index: number) {
+  function removeFrom<K extends ListKey | 'techStack'>(key: K, index: number) {
     patch({ [key]: draft[key].filter((_, i) => i !== index) } as Partial<ResumeContent>);
   }
 
@@ -557,27 +560,75 @@ export function ResumeEditPage({ id }: { id: string }) {
       </SectionCard>
 
       <SectionCard title="기술 스택">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {draft.techStack.map((row, i) => (
-            <Chip key={row.id} label={`${row.name}  ✕`} onPress={() => removeFrom('techStack', i)} />
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Field label="기술 이름" value={tech} onChangeText={setTech} placeholder="예: Python" />
-          </View>
-          <View style={{ minWidth: 92 }}>
-            <Btn
-              label="추가"
-              tone="soft"
-              disabled={!tech.trim()}
-              onPress={() => {
-                patch({ techStack: [...draft.techStack, { id: newId(), name: tech.trim(), level: '' }] });
-                setTech('');
-              }}
-            />
-          </View>
-        </View>
+        <TechStackEditor items={draft.techStack} onChange={(next) => patch({ techStack: next })} newId={newId} />
+      </SectionCard>
+
+      <SectionCard
+        title="자격증"
+        onAdd={() => patch({ certifications: [...draft.certifications, { id: newId(), name: '', issuer: '', acquiredDate: '' }] })}
+      >
+        {draft.certifications.length === 0 ? <Muted>추가 버튼으로 자격증을 넣어 주세요.</Muted> : null}
+        {draft.certifications.map((row, i) => (
+          <ItemBox key={row.id} onRemove={() => removeFrom('certifications', i)}>
+            <Pair wide={wide}>
+              <Field label="자격증 이름" value={row.name} onChangeText={(v) => editList('certifications', i, { name: v })} />
+              <Field label="발행 기관" value={row.issuer} onChangeText={(v) => editList('certifications', i, { issuer: v })} />
+              <Field label="취득일" value={row.acquiredDate} onChangeText={(v) => editList('certifications', i, { acquiredDate: v })} placeholder="YYYY-MM" />
+            </Pair>
+          </ItemBox>
+        ))}
+      </SectionCard>
+
+      <SectionCard
+        title="수상"
+        onAdd={() => patch({ awards: [...draft.awards, { id: newId(), name: '', organization: '', date: '', description: '' }] })}
+      >
+        {draft.awards.length === 0 ? <Muted>추가 버튼으로 수상 내역을 넣어 주세요.</Muted> : null}
+        {draft.awards.map((row, i) => (
+          <ItemBox key={row.id} onRemove={() => removeFrom('awards', i)}>
+            <Pair wide={wide}>
+              <Field label="수상명" value={row.name} onChangeText={(v) => editList('awards', i, { name: v })} />
+              <Field label="수여 기관" value={row.organization} onChangeText={(v) => editList('awards', i, { organization: v })} />
+              <Field label="수상일" value={row.date} onChangeText={(v) => editList('awards', i, { date: v })} placeholder="YYYY-MM" />
+            </Pair>
+            <Field label="설명" value={row.description} onChangeText={(v) => editList('awards', i, { description: v })} multiline />
+          </ItemBox>
+        ))}
+      </SectionCard>
+
+      <SectionCard
+        title="교육 이력"
+        onAdd={() => patch({ trainingExperience: [...draft.trainingExperience, { id: newId(), course: '', organization: '', startDate: '', endDate: '', description: '' }] })}
+      >
+        {draft.trainingExperience.length === 0 ? <Muted>추가 버튼으로 교육 이력을 넣어 주세요.</Muted> : null}
+        {draft.trainingExperience.map((row, i) => (
+          <ItemBox key={row.id} onRemove={() => removeFrom('trainingExperience', i)}>
+            <Pair wide={wide}>
+              <Field label="교육 과정" value={row.course} onChangeText={(v) => editList('trainingExperience', i, { course: v })} />
+              <Field label="교육 기관" value={row.organization} onChangeText={(v) => editList('trainingExperience', i, { organization: v })} />
+              <Field label="시작" value={row.startDate} onChangeText={(v) => editList('trainingExperience', i, { startDate: v })} placeholder="YYYY-MM" />
+              <Field label="종료" value={row.endDate} onChangeText={(v) => editList('trainingExperience', i, { endDate: v })} placeholder="YYYY-MM" />
+            </Pair>
+            <Field label="내용" value={row.description} onChangeText={(v) => editList('trainingExperience', i, { description: v })} multiline />
+          </ItemBox>
+        ))}
+      </SectionCard>
+
+      <SectionCard
+        title="기타 활동"
+        onAdd={() => patch({ otherActivities: [...draft.otherActivities, { id: newId(), name: '', startDate: '', endDate: '', description: '' }] })}
+      >
+        {draft.otherActivities.length === 0 ? <Muted>추가 버튼으로 동아리 · 봉사 · 대외활동을 넣어 주세요.</Muted> : null}
+        {draft.otherActivities.map((row, i) => (
+          <ItemBox key={row.id} onRemove={() => removeFrom('otherActivities', i)}>
+            <Pair wide={wide}>
+              <Field label="활동 이름" value={row.name} onChangeText={(v) => editList('otherActivities', i, { name: v })} />
+              <Field label="시작" value={row.startDate} onChangeText={(v) => editList('otherActivities', i, { startDate: v })} placeholder="YYYY-MM" />
+              <Field label="종료" value={row.endDate} onChangeText={(v) => editList('otherActivities', i, { endDate: v })} placeholder="YYYY-MM" />
+            </Pair>
+            <Field label="내용" value={row.description} onChangeText={(v) => editList('otherActivities', i, { description: v })} multiline />
+          </ItemBox>
+        ))}
       </SectionCard>
 
       <SectionCard
@@ -742,6 +793,10 @@ async function printResume(resume: Resume): Promise<void> {
     c.experience.length ? `<h2>경력</h2>${c.experience.map((r) => block(`${r.company} · ${r.role} (${r.startDate}~${r.endDate})`, r.description || ' ')).join('')}` : '',
     c.education.length ? `<h2>학력</h2>${c.education.map((r) => `<p>${esc(`${r.school} ${r.major} · ${r.status} (${r.startDate}~${r.endDate})`)}</p>`).join('')}` : '',
     c.techStack.length ? `<h2>기술 스택</h2><p>${esc(c.techStack.map((t) => t.name).join(', '))}</p>` : '',
+    c.certifications?.length ? `<h2>자격증</h2>${c.certifications.map((r) => `<p>${esc([r.name, r.issuer, r.acquiredDate].filter(Boolean).join(' · '))}</p>`).join('')}` : '',
+    c.awards?.length ? `<h2>수상</h2>${c.awards.map((r) => block([r.name, r.organization, r.date].filter(Boolean).join(' · '), r.description || ' ')).join('')}` : '',
+    c.trainingExperience?.length ? `<h2>교육 이력</h2>${c.trainingExperience.map((r) => block(`${r.course} · ${r.organization} (${r.startDate}~${r.endDate})`, r.description || ' ')).join('')}` : '',
+    c.otherActivities?.length ? `<h2>기타 활동</h2>${c.otherActivities.map((r) => block(`${r.name} (${r.startDate}~${r.endDate})`, r.description || ' ')).join('')}` : '',
     c.projects.length ? `<h2>프로젝트</h2>${c.projects.map((r) => block(`${r.name} · ${r.role} (${r.startDate}~${r.endDate})`, [r.techStack, r.description, r.url].filter(Boolean).join('\n') || ' ')).join('')}` : '',
     `<h2>자기소개서</h2>${INTRO_FIELDS.map((f) => block(f.label, c.selfIntroduction[f.key]?.body ?? '')).join('')}`,
     '</body></html>',

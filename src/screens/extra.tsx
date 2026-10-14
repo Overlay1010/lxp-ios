@@ -83,81 +83,108 @@ function dateOf(value?: Date | string | null): string {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function ResumeCard({
-  resume,
-  isBase,
-  tailored,
-  small,
-}: {
-  resume: Resume;
-  isBase?: boolean;
-  tailored?: Resume[];
-  small?: boolean;
-}) {
+function SectionBar({ filled, total, thin }: { filled: number; total: number; thin?: boolean }) {
+  const { palette } = useTheme();
+  const h = thin ? 4 : 6;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flex: 1, height: h, borderRadius: h / 2, backgroundColor: palette.surfaceVariant, overflow: 'hidden' }}>
+        <View style={{ width: `${(filled / total) * 100}%`, height: h, borderRadius: h / 2, backgroundColor: palette.success }} />
+      </View>
+      <T variant="caption" tone="secondary">
+        <T variant="caption" style={{ fontWeight: '700' }}>{filled}</T>/{total}
+      </T>
+    </View>
+  );
+}
+
+function openResume(id: string) {
+  router.push(`/(student)/resume/${encodeURIComponent(id)}` as never);
+}
+
+/** 바탕 이력서 카드 — 맞춤 이력서는 카드 안 아래쪽에 작은 줄로 펼친다 */
+function ResumeCard({ resume, isBase, tailored }: { resume: Resume; isBase?: boolean; tailored: Resume[] }) {
   const { palette } = useTheme();
   const [open, setOpen] = useState(false);
-  const filled = filledCount(resume);
   const total = ResumeSectionKeys.length;
-  const kids = tailored ?? [];
-  const feedback = resume.feedbackCount > 0 ? `피드백 ${resume.feedbackCount}` : '피드백 없음';
+  const meta = [
+    dateOf(resume.updatedAt) ? `수정 ${dateOf(resume.updatedAt)}` : '',
+    resume.feedbackCount > 0 ? `피드백 ${resume.feedbackCount}` : '피드백 없음',
+  ].filter(Boolean).join(' · ');
   return (
-    <View style={{ gap: 8 }}>
-      <Card
-        onPress={() => router.push(`/(student)/resume/${encodeURIComponent(resume.id)}` as never)}
-        style={[
-          { gap: small ? 8 : 10, padding: small ? 12 : undefined },
-          isBase ? { borderColor: palette.primary, borderWidth: 1.5 } : null,
-        ]}
+    <Card style={[{ padding: 0, overflow: 'hidden' }, isBase ? { borderColor: palette.primary, borderWidth: 1.5 } : null]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${resume.title} 열기`}
+        onPress={() => openResume(resume.id)}
+        style={({ pressed }) => ({ padding: 16, gap: 10, opacity: pressed ? 0.85 : 1 })}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {isBase ? <Badge label="기본" tone="primary" /> : null}
-          <T variant={small ? 'body' : 'subtitle'} style={{ flex: 1, fontWeight: '600' }} numberOfLines={2}>
-            {resume.title}
-          </T>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            {isBase ? (
+              <T variant="label" tone="primary">기본 이력서</T>
+            ) : null}
+            <T variant="subtitle" numberOfLines={2}>{resume.title}</T>
+          </View>
           <Badge label={ResumeStatusLabels[resume.status] ?? '작성 중'} tone={STATUS_TONE[resume.status] ?? 'warning'} />
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: palette.surfaceVariant, overflow: 'hidden' }}>
-            <View style={{ width: `${(filled / total) * 100}%`, height: 6, borderRadius: 3, backgroundColor: palette.success }} />
-          </View>
-          <T variant="caption" style={{ fontWeight: '700' }}>
-            {filled}
-            <T variant="caption" tone="hint"> /{total}</T>
-          </T>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <T variant="caption" tone="secondary" style={{ flex: 1 }}>
-            {feedback}
-            {dateOf(resume.updatedAt) ? ` · ${dateOf(resume.updatedAt)}` : ''}
-          </T>
-          {kids.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`맞춤 이력서 ${kids.length}개 ${open ? '접기' : '펼치기'}`}
-              onPress={() => setOpen((prev) => !prev)}
-              hitSlop={8}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: `${palette.success}22` }}
-            >
-              <T variant="caption" tone="success" style={{ fontWeight: '700' }}>맞춤 {kids.length}</T>
-              <MaterialIcons name={open ? 'expand-less' : 'expand-more'} size={18} color={palette.success} />
-            </Pressable>
+        <SectionBar filled={filledCount(resume)} total={total} />
+        <T variant="caption" tone="secondary">{meta}</T>
+      </Pressable>
+      {tailored.length > 0 ? (
+        <View style={{ borderTopWidth: 1, borderTopColor: palette.divider }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`맞춤 이력서 ${tailored.length}개 ${open ? '접기' : '펼치기'}`}
+            onPress={() => setOpen((prev) => !prev)}
+            style={({ pressed }) => ({
+              minHeight: 46,
+              paddingHorizontal: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              backgroundColor: pressed ? palette.surfaceVariant : 'transparent',
+            })}
+          >
+            <MaterialIcons name="subdirectory-arrow-right" size={18} color={palette.success} />
+            <T variant="body" tone="success" style={{ flex: 1, fontWeight: '600' }}>맞춤 이력서 {tailored.length}개</T>
+            <MaterialIcons name={open ? 'expand-less' : 'expand-more'} size={22} color={palette.textSecondary} />
+          </Pressable>
+          {open ? (
+            <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
+              {tailored.map((child) => (
+                <Pressable
+                  key={child.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${child.title} 열기`}
+                  onPress={() => openResume(child.id)}
+                  style={({ pressed }) => ({
+                    padding: 12,
+                    gap: 8,
+                    borderRadius: 12,
+                    backgroundColor: palette.surfaceVariant,
+                    opacity: pressed ? 0.85 : 1,
+                  })}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <T variant="body" style={{ flex: 1, fontWeight: '600' }} numberOfLines={1}>{child.title}</T>
+                    <Badge label={ResumeStatusLabels[child.status] ?? '작성 중'} tone={STATUS_TONE[child.status] ?? 'warning'} />
+                  </View>
+                  <SectionBar filled={filledCount(child)} total={total} thin />
+                </Pressable>
+              ))}
+            </View>
           ) : null}
         </View>
-      </Card>
-      {open && kids.length > 0 ? (
-        <View style={{ marginLeft: 16, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: palette.border, gap: 8 }}>
-          {kids.map((child) => (
-            <ResumeCard key={child.id} resume={child} small />
-          ))}
-        </View>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
 /** 학생 이력서 목록 — 바탕 이력서만 카드로, 그걸로 만든 맞춤 이력서는 「맞춤 N」을 누르면 밑에 작은 카드로 */
 function MyResumeList() {
   const { user } = useSession();
+  const { palette } = useTheme();
   const { width } = useWindowDimensions();
   const all = useResumes().filter((resume) => resume.userId === user?.uid);
   const resumes = withoutPromotedWorkCopies(all.filter((resume) => !isApplyCopy(resume)));
@@ -169,9 +196,21 @@ function MyResumeList() {
     ...grouped.rows.map((row) => ({ ...row, isBase: false })),
   ];
   return (
-    <Screen title="이력서" onRefresh={refreshBootstrap}>
-      <Btn label="새 이력서" icon="add" onPress={() => router.push('/(student)/resume/new' as never)} />
-      {cards.length === 0 ? <Card><EmptyState icon="description" text="작성한 이력서가 없습니다." /></Card> : null}
+    <Screen
+      title="이력서"
+      onRefresh={refreshBootstrap}
+      right={
+        <Pressable accessibilityRole="button" accessibilityLabel="새 이력서" hitSlop={8} onPress={() => router.push('/(student)/resume/new' as never)}>
+          <MaterialIcons name="add" size={26} color={palette.primary} />
+        </Pressable>
+      }
+    >
+      {cards.length === 0 ? (
+        <Card style={{ gap: 12 }}>
+          <EmptyState icon="description" text="작성한 이력서가 없습니다." />
+          <Btn label="새 이력서 만들기" icon="add" onPress={() => router.push('/(student)/resume/new' as never)} />
+        </Card>
+      ) : null}
       <View style={wide ? { flexDirection: 'row', flexWrap: 'wrap', gap: 12 } : { gap: 12 }}>
         {cards.map((row) => (
           <View key={row.resume.id} style={wide ? { flexBasis: '48%', flexGrow: 1 } : undefined}>

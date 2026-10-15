@@ -299,7 +299,8 @@ function Cell({
       padding: compact ? 1 : 3,
       overflow: 'hidden' as const,
       borderColor: mine ? palette.primaryDark : picked ? palette.text : `${palette.primary}59`,
-      backgroundColor: mine ? palette.primary : filled || !compact ? palette.primaryLight : palette.surface,
+      // primaryLight 는 다크 모드에도 밝은 하늘색이라 흰 글자 이름이 묻혔다 — selected 는 다크 모드에서 짙은 남색
+      backgroundColor: mine ? palette.primary : filled || !compact ? palette.selected : palette.surface,
     },
     // 불시 점검: 유는 초록, 무는 주황으로 칸 전체를 칠한다 — 멀리서도 어디까지 봤는지 한눈에 보이게
     painted && {

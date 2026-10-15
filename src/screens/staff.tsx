@@ -676,7 +676,7 @@ export function PresencePage({ home = false }: { home?: boolean }) {
                       paddingHorizontal: 12,
                       borderTopWidth: i === 0 ? 0 : 1,
                       borderTopColor: palette.divider,
-                      backgroundColor: on ? palette.primaryLight : state === 'held' ? `${palette.warning}1f` : undefined,
+                      backgroundColor: on ? palette.selected : state === 'held' ? `${palette.warning}1f` : undefined,
                     }}
                   >
                     <Pressable

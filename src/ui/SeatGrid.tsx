@@ -290,6 +290,10 @@ function Cell({
   const nameSize = Math.max(8, Math.min(small ? 10 : 11, Math.floor((seatW - 6) / 3.4)));
   const compactNameSize = Math.max(7, Math.min(10, Math.floor((seatW - 2) / 3.2)));
   const ink = mine || painted ? '#fff' : undefined;
+  // 이름 칸 폭을 숫자로 못 박고, 이름 · 칸 폭이 바뀌면 글자를 새로 만든다(key).
+  // 빌드한 앱에서 처음 그린 이름이 안 보이다가 칸을 눌러 다시 그려야 보이던 문제 — stretch · clip 조합을 쓰지 않는다
+  const nameWidth = Math.max(8, seatW - (compact ? 2 : 6) - BORDER * 2);
+  const nameKey = `${name ?? ''}|${nameWidth}`;
   const seatStyle = [
     frame,
     {
@@ -327,21 +331,23 @@ function Cell({
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={`${cell.label}번 ${filled ? name : '빈 자리'}`} onPress={onPress} style={seatStyle}>
         <Text
+          allowFontScaling={false}
           style={{ fontSize: 8, fontWeight: '600', color: ink ?? palette.textSecondary }}
           numberOfLines={1}
         >
           {cell.label}
         </Text>
         <Text
+          key={nameKey}
+          allowFontScaling={false}
           style={{
-            alignSelf: 'stretch',
+            width: nameWidth,
             textAlign: 'center',
             fontSize: compactNameSize,
             fontWeight: mine || painted ? '800' : '600',
             color: ink ?? (filled ? palette.text : palette.textHint),
           }}
           numberOfLines={1}
-          ellipsizeMode="clip"
         >
           {filled ? name : '—'}
         </Text>
@@ -366,12 +372,13 @@ function Cell({
         ) : mark !== 'unknown' ? (
           <MaterialIcons name={mark === 'confirmed' ? 'check-circle' : 'pause-circle'} size={small ? 10 : 12} color={markColor} />
         ) : null}
-        <Text style={{ fontSize: small ? 9 : 10, fontWeight: '600', color: ink ?? palette.textSecondary }}>{cell.label}번</Text>
+        <Text allowFontScaling={false} style={{ fontSize: small ? 9 : 10, fontWeight: '600', color: ink ?? palette.textSecondary }}>{cell.label}번</Text>
       </View>
       <Text
+        key={nameKey}
+        allowFontScaling={false}
         numberOfLines={1}
-        ellipsizeMode="clip"
-        style={{ alignSelf: 'stretch', textAlign: 'center', fontSize: nameSize, fontWeight: mine || painted ? '800' : '500', color: ink ?? (filled ? palette.text : palette.textSecondary) }}
+        style={{ width: nameWidth, textAlign: 'center', fontSize: nameSize, fontWeight: mine || painted ? '800' : '500', color: ink ?? (filled ? palette.text : palette.textSecondary) }}
       >
         {filled ? name : '—'}
       </Text>

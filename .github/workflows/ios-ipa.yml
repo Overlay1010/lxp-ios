@@ -9,8 +9,8 @@ on:
         description: 'both / ios / android'
         default: both
       mac:
-        description: 'macOS 러너 (arm64 가 밀리면 macos-15-intel)'
-        default: macos-latest
+        description: 'macOS 러너 — Xcode 26.4 이상이 있어야 한다(macos-26). macos-15 · intel 은 Xcode 26.3 이라 실패'
+        default: macos-26
 jobs:
   build:
     if: inputs.targets != 'android'

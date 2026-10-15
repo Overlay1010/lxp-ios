@@ -285,6 +285,10 @@ function Cell({
   const filled = occupied && name !== undefined && name !== '';
   const markColor = mark === 'confirmed' ? palette.success : palette.warning;
   const painted = fillMark === true && mark !== 'unknown';
+  // 이름 글자 크기는 칸 폭으로 정한다 — 자동 줄이기(adjustsFontSizeToFit)는 iOS 에서 처음 그릴 때 글자가 비어
+  // 보이다가 칸을 눌러 다시 그려야 나타났다(불시 점검에서 유 · 무를 눌러야 이름이 보이던 문제)
+  const nameSize = Math.max(8, Math.min(small ? 10 : 11, Math.floor((seatW - 6) / 3.4)));
+  const compactNameSize = Math.max(7, Math.min(10, Math.floor((seatW - 2) / 3.2)));
   const ink = mine || painted ? '#fff' : undefined;
   const seatStyle = [
     frame,
@@ -324,8 +328,6 @@ function Cell({
         <Text
           style={{ fontSize: 8, fontWeight: '600', color: ink ?? palette.textSecondary }}
           numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.7}
         >
           {cell.label}
         </Text>
@@ -333,13 +335,12 @@ function Cell({
           style={{
             alignSelf: 'stretch',
             textAlign: 'center',
-            fontSize: 10,
+            fontSize: compactNameSize,
             fontWeight: mine || painted ? '800' : '600',
             color: ink ?? (filled ? palette.text : palette.textHint),
           }}
           numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.45}
+          ellipsizeMode="clip"
         >
           {filled ? name : '—'}
         </Text>
@@ -368,9 +369,8 @@ function Cell({
       </View>
       <Text
         numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.7}
-        style={{ fontSize: small ? 10 : 11, fontWeight: mine || painted ? '800' : '500', color: ink ?? (filled ? palette.text : palette.textSecondary) }}
+        ellipsizeMode="clip"
+        style={{ alignSelf: 'stretch', textAlign: 'center', fontSize: nameSize, fontWeight: mine || painted ? '800' : '500', color: ink ?? (filled ? palette.text : palette.textSecondary) }}
       >
         {filled ? name : '—'}
       </Text>

@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { edgesOf, sameGroup } from '@web/domain/seatingLayout';
 import type { SeatingCell, SeatingGrid } from '@web/domain/types';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View, type ViewStyle } from 'react-native';
 
 import { useUsers } from '../data/people';
@@ -100,6 +100,14 @@ export function SeatGrid({
   // 저장된 좌석 이름(seatNames)이 비어 있으면 배정된 학생 이름으로 채운다 — 웹 좌석 배치와 같은 결과
   const users = useUsers();
   const nameById = useMemo(() => new Map(users.map((user) => [user.uid, user.displayName])), [users]);
+  // 빌드한 앱에서만 처음 그린 이름 글자가 비어 보이다가, 칸을 눌러 다시 그려야 나타났다(Expo Go 에서는 안 생김).
+  // 배치도를 그린 다음 프레임에 이름 글자를 한 번 새로 만들어 같은 효과를 낸다. 이름 · 폭이 바뀔 때도 다시 한다.
+  const namesKey = Object.values(seatNames ?? {}).join('|');
+  const [redraw, setRedraw] = useState(0);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setRedraw((n) => n + 1));
+    return () => cancelAnimationFrame(id);
+  }, [namesKey, width, users.length]);
 
   const seatOf = (cell: SeatingCell) => {
     const userId = cell.type === 'seat' ? seatUserIds[cell.seatId] : undefined;
@@ -141,6 +149,7 @@ export function SeatGrid({
               markText={markLabels?.[mark]}
               fillMark={markLabels !== undefined}
               layout={layout}
+              redraw={redraw}
               onPress={
                 cell.type !== 'seat'
                   ? undefined
@@ -224,6 +233,7 @@ function Cell({
   markText,
   fillMark,
   layout,
+  redraw,
   onPress,
 }: {
   grid: SeatingGrid;
@@ -241,6 +251,7 @@ function Cell({
   /** 불시 점검 — 유 · 무를 글자 대신 칸 색으로 칠한다 */
   fillMark?: boolean;
   layout: Layout;
+  redraw: number;
   onPress?: () => void;
 }) {
   const { palette } = useTheme();
@@ -290,6 +301,9 @@ function Cell({
   const nameSize = Math.max(8, Math.min(small ? 10 : 11, Math.floor((seatW - 6) / 3.4)));
   const compactNameSize = Math.max(7, Math.min(10, Math.floor((seatW - 2) / 3.2)));
   const ink = mine || painted ? '#fff' : undefined;
+  // 이름 칸 폭을 숫자로 정한다 — 칸 폭에 맞춰 늘이는(stretch) 방식은 처음 그릴 때 폭을 못 잡을 수 있다
+  const nameWidth = Math.max(8, seatW - (compact ? 2 : 6) - BORDER * 2);
+  const nameKey = `${redraw}|${name ?? ''}|${nameWidth}`;
   const seatStyle = [
     frame,
     {
@@ -333,15 +347,15 @@ function Cell({
           {cell.label}
         </Text>
         <Text
+          key={nameKey}
           style={{
-            alignSelf: 'stretch',
+            width: nameWidth,
             textAlign: 'center',
             fontSize: compactNameSize,
             fontWeight: mine || painted ? '800' : '600',
             color: ink ?? (filled ? palette.text : palette.textHint),
           }}
           numberOfLines={1}
-          ellipsizeMode="clip"
         >
           {filled ? name : '—'}
         </Text>
@@ -369,9 +383,9 @@ function Cell({
         <Text style={{ fontSize: small ? 9 : 10, fontWeight: '600', color: ink ?? palette.textSecondary }}>{cell.label}번</Text>
       </View>
       <Text
+        key={nameKey}
         numberOfLines={1}
-        ellipsizeMode="clip"
-        style={{ alignSelf: 'stretch', textAlign: 'center', fontSize: nameSize, fontWeight: mine || painted ? '800' : '500', color: ink ?? (filled ? palette.text : palette.textSecondary) }}
+        style={{ width: nameWidth, textAlign: 'center', fontSize: nameSize, fontWeight: mine || painted ? '800' : '500', color: ink ?? (filled ? palette.text : palette.textSecondary) }}
       >
         {filled ? name : '—'}
       </Text>
